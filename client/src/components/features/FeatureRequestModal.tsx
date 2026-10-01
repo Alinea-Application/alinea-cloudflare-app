@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Sparkles, ThumbsUp } from 'lucide-react';
+import { Sparkles, ThumbsUp } from 'lucide-react';
 import { authClient } from '../../lib/auth-client';
 
 interface FeatureRequestModalProps {
