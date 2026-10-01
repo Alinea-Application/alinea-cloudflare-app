@@ -33,7 +33,7 @@ export function FeatureRequestModal({ onClose, onSubmit, onVoteExisting }: Featu
               </h2>
               <div className="flex items-center gap-2 mt-2">
                 <span className="text-[12px] font-medium text-primary bg-primary-container px-2 py-0.5 rounded-full">
-                  {session?.user?.role === 'enterprise' ? 'Enterprise Tier' : 'Standard Tier'}
+                  {(session?.user as any)?.role === 'enterprise' ? 'Enterprise Tier' : 'Standard Tier'}
                 </span>
                 <span className="text-[12px] text-secondary-foreground">
                   Form for {session?.user?.name} with live AI duplicate detection.

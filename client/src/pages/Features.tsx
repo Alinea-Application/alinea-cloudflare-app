@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
 import { FeatureCard } from '../components/features/FeatureCard';
 import { FeatureRequestModal } from '../components/features/FeatureRequestModal';
-import { authClient } from '../../lib/auth-client';
+import { authClient } from '../lib/auth-client';
 import { Flame, Activity, Calendar, CheckCircle2, Plus } from 'lucide-react';
 
 interface Feature {
@@ -135,7 +135,7 @@ export default function Features() {
               Showing {filteredFeatures.length} Community Requests
             </p>
             <p className="text-[12px] text-primary bg-primary-container px-3 py-1 rounded-full font-medium">
-              Your Available Votes: {session?.user?.role === 'enterprise' ? 'Unlimited (Enterprise 5x Multiplier)' : '5 Remaining'}
+              Your Available Votes: {(session?.user as any)?.role === 'enterprise' ? 'Unlimited (Enterprise 5x Multiplier)' : '5 Remaining'}
             </p>
           </div>
         </div>
