@@ -26,13 +26,11 @@ jobs:
         run: npm run build --workspace client
 
       - name: Deploy Client to Cloudflare Pages
-        uses: cloudflare/pages-action@v1
+        uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          projectName: 'alinea-cloudflare-app-client'
-          directory: 'client/dist'
-          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+          command: pages deploy client/dist --project-name alinea-cloudflare-app-client
 
       - name: Deploy Server to Cloudflare Workers
         uses: cloudflare/wrangler-action@v3
