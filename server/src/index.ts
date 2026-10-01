@@ -24,6 +24,9 @@ app.all("/api/auth/*", (c) => {
   return auth.handler(c.req.raw);
 });
 
+import { boardsRouter } from "./routes/boards";
+app.route("/api/boards", boardsRouter);
+
 export class MyServer extends Server {
   onConnect(connection: any) {
     console.log("Client connected:", connection.id);
