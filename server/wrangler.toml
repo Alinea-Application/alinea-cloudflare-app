@@ -9,10 +9,7 @@ class_name = "BoardServer"
 
 [[migrations]]
 tag = "v1"
-new_classes = ["BoardServer", "MyServer"]
-
-[[migrations]]
-tag = "v2"
+new_sqlite_classes = ["BoardServer"]
 deleted_classes = ["MyServer"]
 
 [[d1_databases]]
