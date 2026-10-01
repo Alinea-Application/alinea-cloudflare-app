@@ -11,36 +11,69 @@
   --radius-lg: 12px;
   --radius-full: 9999px;
 
-  --color-primary: #059669;
-  --color-primary-hover: #047857;
-  --color-primary-foreground: #ffffff;
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-container: var(--primary-container);
   
-  --color-surface-canvas: #faf8ff;
-  --color-surface: #ffffff;
-  --color-surface-highest: #e2e8f0;
+  --color-surface-canvas: var(--surface-canvas);
+  --color-surface: var(--surface);
+  --color-surface-highest: var(--surface-highest);
+  --color-surface-container: var(--surface-container);
 
-  --color-border: #e2e8f0;
-  --color-ring: #cbd5e1;
+  --color-border: var(--border);
+  --color-ring: var(--ring);
 
-  --color-foreground: #0f172a;
-  --color-secondary-foreground: #475569;
+  --color-foreground: var(--foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
+  
+  --color-background: var(--surface-canvas);
+  
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
 }
 
 @layer base {
-  .dark {
-    --color-primary: #4edea3;
-    --color-primary-hover: #34d399;
-    --color-primary-foreground: #052e1c;
+  :root {
+    --primary: #059669;
+    --primary-hover: #047857;
+    --primary-foreground: #ffffff;
+    --primary-container: #d1fae5;
     
-    --color-surface-canvas: #0f131c;
-    --color-surface: #181b25;
-    --color-surface-highest: #262c3a;
+    --surface-canvas: #faf8ff;
+    --surface: #ffffff;
+    --surface-highest: #e2e8f0;
+    --surface-container: #ffffff;
 
-    --color-border: #222838;
-    --color-ring: #2e384d;
+    --border: #e2e8f0;
+    --ring: #cbd5e1;
 
-    --color-foreground: #f3f4f6;
-    --color-secondary-foreground: #94a3b8;
+    --foreground: #0f172a;
+    --secondary-foreground: #475569;
+    
+    --destructive: #dc2626;
+    --destructive-foreground: #ffffff;
+  }
+
+  .dark {
+    --primary: #4edea3;
+    --primary-hover: #34d399;
+    --primary-foreground: #052e1c;
+    --primary-container: rgba(78, 222, 163, 0.12);
+    
+    --surface-canvas: #0f131c;
+    --surface: #181b25;
+    --surface-highest: #262c3a;
+    --surface-container: #181b25;
+
+    --border: #222838;
+    --ring: #2e384d;
+
+    --foreground: #f3f4f6;
+    --secondary-foreground: #94a3b8;
+    
+    --destructive: #f87171;
+    --destructive-foreground: #ffffff;
   }
 }
 

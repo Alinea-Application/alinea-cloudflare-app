@@ -17,30 +17,30 @@ function Home() {
   const { data: session } = authClient.useSession();
   
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-50 selection:bg-indigo-500/30">
+    <div className="min-h-screen bg-surface-canvas text-foreground selection:bg-primary-container">
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] rounded-full bg-indigo-600/20 blur-[120px]" />
-        <div className="absolute bottom-[-20%] right-[-10%] w-[50%] h-[50%] rounded-full bg-blue-600/20 blur-[120px]" />
+        <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] rounded-full bg-primary/10 blur-[120px]" />
+        <div className="absolute bottom-[-20%] right-[-10%] w-[50%] h-[50%] rounded-full bg-accent-info/10 blur-[120px]" />
       </div>
 
       <header className="relative z-20 flex justify-end p-6">
         {session ? (
-          <Link to="/dashboard" className="px-6 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition-colors">
+          <Link to="/dashboard" className="px-6 py-2 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground font-medium transition-colors">
             Go to Dashboard
           </Link>
         ) : (
-          <Link to="/login" className="px-6 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/10 text-white font-medium transition-colors">
+          <Link to="/login" className="px-6 py-2 rounded-lg bg-surface border border-border hover:bg-surface-highest text-foreground font-medium transition-colors">
             Sign In
           </Link>
         )}
       </header>
 
       <main className="relative z-10 container mx-auto px-6 pt-10 pb-20 flex flex-col items-center justify-center min-h-[80vh]">
-        <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight text-center mb-6 bg-clip-text text-transparent bg-gradient-to-br from-white to-white/60">
+        <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight text-center mb-6 text-foreground">
           Real-time Edge <br /> Collaboration
         </h1>
         
-        <p className="max-w-2xl text-center text-lg md:text-xl text-neutral-400 mb-10">
+        <p className="max-w-2xl text-center text-lg md:text-xl text-secondary-foreground mb-10">
           Experience zero-latency state synchronization powered by Cloudflare Workers and PartyKit. Built with React, Tailwind CSS, and Conflict-free Replicated Data Types (CRDTs).
         </p>
 
@@ -68,10 +68,10 @@ function Home() {
 
 function FeatureCard({ title, description, icon }: { title: string, description: string, icon: string }) {
   return (
-    <div className="p-6 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors group cursor-default">
+    <div className="p-6 rounded-2xl bg-surface border border-border hover:bg-surface-highest transition-colors group cursor-default">
       <div className="text-3xl mb-4 group-hover:scale-110 transition-transform origin-left">{icon}</div>
-      <h3 className="text-xl font-semibold mb-2 text-white">{title}</h3>
-      <p className="text-neutral-400 leading-relaxed">{description}</p>
+      <h3 className="text-xl font-semibold mb-2 text-foreground">{title}</h3>
+      <p className="text-secondary-foreground leading-relaxed">{description}</p>
     </div>
   )
 }

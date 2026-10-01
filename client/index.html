@@ -4,7 +4,18 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>client</title>
+    <title>Alinea App</title>
+    <script>
+      (function() {
+        try {
+          var isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var theme = localStorage.getItem('theme');
+          if (theme === 'dark' || (!theme && isDark)) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
