@@ -11,6 +11,10 @@ class_name = "BoardServer"
 tag = "v1"
 new_sqlite_classes = ["BoardServer", "MyServer"]
 
+[[migrations]]
+tag = "v2"
+deleted_classes = ["MyServer"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "alinea_db"
