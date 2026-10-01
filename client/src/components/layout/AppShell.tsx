@@ -26,6 +26,7 @@ export function AppShell() {
     
     fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include'
     })
     .then(res => res.json())
     .then(data => {

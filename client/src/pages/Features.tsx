@@ -27,7 +27,7 @@ export default function Features() {
 
   const fetchFeatures = async () => {
     try {
-      const res = await fetch('/api/features');
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/features`, { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
         setFeatures(data);
@@ -39,7 +39,7 @@ export default function Features() {
 
   const handleVote = async (id: string) => {
     try {
-      const res = await fetch(`/api/features/${id}/vote`, { method: 'POST' });
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/features/${id}/vote`, { method: 'POST', credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
         setFeatures(prev => prev.map(f => f.id === id ? { ...f, votes: data.newVotes } : f));
@@ -53,9 +53,10 @@ export default function Features() {
 
   const handleCreate = async (title: string, description: string) => {
     try {
-      const res = await fetch('/api/features', {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/features`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ title, description })
       });
       if (res.ok) {

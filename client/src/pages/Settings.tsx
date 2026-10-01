@@ -6,7 +6,7 @@ export default function Settings() {
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
 
   useEffect(() => {
-    fetch('/api/settings')
+    fetch(`${import.meta.env.VITE_API_URL}/api/settings`, { credentials: 'include' })
       .then(r => r.json())
       .then(data => {
         if (data.theme) {
@@ -32,9 +32,10 @@ export default function Settings() {
     setTheme(newTheme);
     applyTheme(newTheme);
     
-    await fetch('/api/settings', {
+    await fetch(`${import.meta.env.VITE_API_URL}/api/settings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({ theme: newTheme })
     });
   };

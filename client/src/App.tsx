@@ -8,6 +8,7 @@ import { Onboarding } from './pages/Onboarding';
 import { NotFound } from './pages/NotFound';
 import { authClient } from './lib/auth-client';
 import { AppShell } from './components/layout/AppShell';
+import { useProjectStore } from './store/projectStore';
 
 function App() {
   return (
@@ -34,6 +35,9 @@ function App() {
 
 function Home() {
   const { data: session } = authClient.useSession();
+  const { currentProject } = useProjectStore();
+  
+  const dashboardPath = currentProject ? `/${currentProject.slug}/dashboard` : '/onboarding';
   
   return (
     <div className="min-h-screen bg-surface-canvas text-foreground selection:bg-primary-container">
@@ -44,7 +48,7 @@ function Home() {
 
       <header className="relative z-20 flex justify-end p-6">
         {session ? (
-          <Link to="/dashboard" className="px-6 py-2 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground font-medium transition-colors">
+          <Link to={dashboardPath} className="px-6 py-2 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground font-medium transition-colors">
             Go to Dashboard
           </Link>
         ) : (
