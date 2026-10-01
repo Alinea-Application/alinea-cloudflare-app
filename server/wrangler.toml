@@ -9,3 +9,9 @@ class_name = "MyServer"
 [[migrations]]
 tag = "v1"
 new_classes = ["MyServer"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "alinea_db"
+database_id = "local-dev-db-only"
+migrations_dir = "drizzle"
