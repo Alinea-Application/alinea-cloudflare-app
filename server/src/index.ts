@@ -34,10 +34,10 @@ app.route("/api/settings", settingsRouter);
 app.route("/api/projects", projectsRouter);
 
 import { routePartykitRequest } from "partyserver";
-import { YPartyServer } from "y-partyserver";
+import { YjsDocument } from "y-partyserver";
 
 // Our new real-time BoardServer for CRDT state
-export class BoardServer extends YPartyServer {
+export class BoardServer extends YjsDocument<any> {
   async onConnect(conn: any, ctx: any) {
     // We can add auth checks here in the future
     return super.onConnect(conn, ctx);

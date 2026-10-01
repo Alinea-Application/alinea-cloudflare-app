@@ -81,15 +81,15 @@ export default function Features() {
       {/* Header Section */}
       <div className="flex items-center justify-between">
         <div className="flex gap-4 border-b border-border w-full">
-          <button className="px-4 py-3 font-semibold text-primary border-b-2 border-primary text-[15px]">
+          <Button variant="ghost" className="px-4 py-3 h-auto font-semibold text-primary border-b-2 border-primary rounded-none hover:bg-transparent hover:text-primary">
             Feedback Board
-          </button>
-          <button className="px-4 py-3 font-medium text-secondary-foreground hover:text-foreground text-[15px]">
+          </Button>
+          <Button variant="ghost" className="px-4 py-3 h-auto font-medium text-secondary-foreground hover:text-foreground hover:bg-transparent rounded-none">
             Roadmap
-          </button>
-          <button className="px-4 py-3 font-medium text-secondary-foreground hover:text-foreground text-[15px]">
+          </Button>
+          <Button variant="ghost" className="px-4 py-3 h-auto font-medium text-secondary-foreground hover:text-foreground hover:bg-transparent rounded-none">
             Changelog
-          </button>
+          </Button>
         </div>
       </div>
 

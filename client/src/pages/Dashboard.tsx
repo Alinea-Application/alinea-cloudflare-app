@@ -1,5 +1,6 @@
 import { authClient } from '../lib/auth-client';
 import { useNavigate } from 'react-router-dom';
+import { Button } from '../components/ui/button';
 
 export function Dashboard() {
   const { data: session, isPending } = authClient.useSession();
@@ -34,9 +35,9 @@ export function Dashboard() {
         <p className="text-[14px] text-secondary-foreground text-center max-w-[300px] mb-6">
           Get started by creating a new Kanban board to manage your tasks and features.
         </p>
-        <button className="bg-primary hover:bg-primary-hover text-primary-foreground text-[14px] font-medium px-4 py-2 rounded-md transition-colors">
+        <Button>
           Create Board
-        </button>
+        </Button>
       </div>
     </div>
   );

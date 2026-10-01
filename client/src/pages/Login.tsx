@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { authClient } from '../lib/auth-client';
 import { useNavigate } from 'react-router-dom';
+import { Button } from '../components/ui/button';
 
 export function Login() {
   const [email, setEmail] = useState('');
@@ -66,21 +67,22 @@ export function Login() {
               required
             />
           </div>
-          <button
+          <Button
             type="submit"
-            className="w-full bg-primary hover:bg-primary-hover text-primary-foreground font-semibold py-3 rounded-md transition-colors mt-6 text-[14px]"
+            className="w-full mt-6"
           >
             {isSignUp ? 'Sign Up' : 'Sign In'}
-          </button>
+          </Button>
         </form>
-        <p className="mt-6 text-center text-[14px] text-secondary-foreground">
-          {isSignUp ? 'Already have an account?' : "Don't have an account?"}{' '}
-          <button
+        <p className="mt-6 text-center text-[14px] text-secondary-foreground flex items-center justify-center gap-1">
+          {isSignUp ? 'Already have an account?' : "Don't have an account?"}
+          <Button
+            variant="link"
+            className="p-0 h-auto"
             onClick={() => setIsSignUp(!isSignUp)}
-            className="text-primary hover:text-primary-hover font-medium"
           >
             {isSignUp ? 'Sign In' : 'Sign Up'}
-          </button>
+          </Button>
         </p>
       </div>
     </div>

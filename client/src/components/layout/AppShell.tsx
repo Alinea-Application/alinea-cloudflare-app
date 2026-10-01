@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { authClient } from '../../lib/auth-client';
 import { useProjectStore } from '../../store/projectStore';
+import { Button } from '../ui/button';
 
 export function AppShell() {
   const { data: session } = authClient.useSession();
@@ -118,13 +119,15 @@ export function AppShell() {
                 {session?.user?.email || 'user@example.com'}
               </p>
             </div>
-            <button 
+            <Button 
+              variant="ghost"
+              size="icon"
               onClick={handleSignOut}
-              className="p-1.5 text-secondary-foreground hover:text-destructive transition-colors rounded-md hover:bg-surface-highest"
+              className="text-secondary-foreground hover:text-destructive hover:bg-surface-highest"
               title="Sign Out"
             >
               <LogOut className="w-4 h-4" />
-            </button>
+            </Button>
           </div>
         </div>
       </aside>
@@ -149,10 +152,10 @@ export function AppShell() {
 
           {/* Right: Actions */}
           <div className="flex items-center gap-4">
-            <button className="relative p-2 text-secondary-foreground hover:text-foreground transition-colors rounded-full hover:bg-surface-highest">
+            <Button variant="ghost" size="icon" className="relative text-secondary-foreground rounded-full hover:bg-surface-highest">
               <Bell className="w-5 h-5" />
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent-danger border border-surface-canvas"></span>
-            </button>
+            </Button>
           </div>
         </header>
 
