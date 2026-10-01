@@ -8,7 +8,7 @@ class_name = "MyServer"
 
 [[migrations]]
 tag = "v1"
-new_classes = ["MyServer"]
+new_sqlite_classes = ["MyServer"]
 
 [[d1_databases]]
 binding = "DB"
