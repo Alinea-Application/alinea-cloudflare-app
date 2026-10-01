@@ -60,7 +60,7 @@ export const boards = sqliteTable('boards', {
   createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),
 });
 
-// Kanban Columns (e.g., Todo, In Progress, Done)
+// Kanban Columns (e.g., Todo, In Progress, Done, Trending, Under Review)
 export const columns = sqliteTable('columns', {
   id: text('id').primaryKey(),
   boardId: text('board_id').notNull().references(() => boards.id, { onDelete: 'cascade' }),
@@ -68,13 +68,43 @@ export const columns = sqliteTable('columns', {
   order: integer('order').notNull(),
 });
 
-// Tasks / Feature Requests
-export const tasks = sqliteTable('tasks', {
+// Sprints / Release Milestones
+export const sprints = sqliteTable('sprints', {
   id: text('id').primaryKey(),
+  name: text('name').notNull(), // e.g., "Sprint 23"
+  startDate: integer('start_date', { mode: 'timestamp' }),
+  endDate: integer('end_date', { mode: 'timestamp' }),
+  createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),
+});
+
+// Tasks / Feature Requests (The universal work item)
+export const tasks = sqliteTable('tasks', {
+  id: text('id').primaryKey(), // e.g., "FEATURE-104"
   columnId: text('column_id').notNull().references(() => columns.id, { onDelete: 'cascade' }),
+  sprintId: text('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
+  
+  // Core Info
   title: text('title').notNull(),
   description: text('description'),
+  taskType: text('task_type').default('feature').notNull(), // 'feature', 'story', 'bug'
+  status: text('status').default('triage').notNull(),
+  
+  // Custom metadata for personas
+  requesterId: text('requester_id').references(() => user.id, { onDelete: 'set null' }),
+  assigneeId: text('assignee_id').references(() => user.id, { onDelete: 'set null' }),
   votes: integer('votes').default(0).notNull(),
+  aiEffortScore: integer('ai_effort_score'),
+  aiImpactScore: integer('ai_impact_score'),
+  acceptanceCriteria: text('acceptance_criteria'),
+  
   order: integer('order').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),
+});
+
+// Track which users voted for which tasks
+export const taskVotes = sqliteTable('task_votes', {
+  id: text('id').primaryKey(),
+  taskId: text('task_id').notNull().references(() => tasks.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
   createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),
 });

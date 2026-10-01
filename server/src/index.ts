@@ -18,14 +18,16 @@ app.use("/api/*", cors({
 }));
 
 app.get("/", (c) => c.text("Hello from the Edge Backend API!"));
-
 app.all("/api/auth/*", (c) => {
   const auth = getAuth(c.env);
   return auth.handler(c.req.raw);
 });
 
-import { boardsRouter } from "./routes/boards";
-app.route("/api/boards", boardsRouter);
+import { featuresRouter } from "./routes/features";
+import { sprintsRouter } from "./routes/sprints";
+
+app.route("/api/features", featuresRouter);
+app.route("/api/sprints", sprintsRouter);
 
 export class MyServer extends Server {
   onConnect(connection: any) {
