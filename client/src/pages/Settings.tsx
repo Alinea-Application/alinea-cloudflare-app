@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { authClient } from '../lib/auth-client';
+import { Button } from '../components/ui/button';
 
 export default function Settings() {
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
@@ -89,12 +90,12 @@ export default function Settings() {
                   <span className="text-secondary-foreground text-xs">Link your GitHub account</span>
                 </div>
               </div>
-              <button 
+              <Button 
+                variant="outline"
                 onClick={() => authClient.linkSocial({ provider: 'github' })}
-                className="px-4 py-2 border border-border rounded-md text-sm font-medium hover:bg-surface-muted transition-colors text-foreground"
               >
                 Connect
-              </button>
+              </Button>
             </div>
 
             <div className="flex items-center justify-between p-4 border border-surface-border rounded-lg bg-surface-subtle">
@@ -105,12 +106,12 @@ export default function Settings() {
                   <span className="text-secondary-foreground text-xs">Link your Google account</span>
                 </div>
               </div>
-              <button 
+              <Button 
+                variant="outline"
                 onClick={() => authClient.linkSocial({ provider: 'google' })}
-                className="px-4 py-2 border border-border rounded-md text-sm font-medium hover:bg-surface-muted transition-colors text-foreground"
               >
                 Connect
-              </button>
+              </Button>
             </div>
             
             <div className="flex items-center justify-between p-4 border border-surface-border rounded-lg bg-surface-subtle opacity-60">
@@ -121,9 +122,9 @@ export default function Settings() {
                   <span className="text-secondary-foreground text-xs">Coming Soon</span>
                 </div>
               </div>
-              <button disabled className="px-4 py-2 border border-border rounded-md text-sm font-medium cursor-not-allowed">
+              <Button variant="outline" disabled>
                 Connect
-              </button>
+              </Button>
             </div>
           </div>
         </div>

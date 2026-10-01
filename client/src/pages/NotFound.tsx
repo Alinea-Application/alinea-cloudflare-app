@@ -1,6 +1,8 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { Button } from '../components/ui/button';
 
 export function NotFound() {
+  const navigate = useNavigate();
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-background text-foreground p-space-md">
       <div className="flex flex-col items-center max-w-md w-full bg-surface-container border border-surface-border p-space-xl rounded-xl shadow-sm text-center">
@@ -17,18 +19,21 @@ export function NotFound() {
         </p>
         
         <div className="w-full flex flex-col gap-space-sm sm:flex-row sm:justify-center">
-          <button 
-            onClick={() => window.history.back()}
-            className="flex items-center justify-center h-10 px-space-md rounded-lg bg-surface border border-surface-border text-text-primary font-title-sm text-title-sm hover:bg-surface-muted transition-colors"
+          <Button 
+            variant="outline"
+            onClick={() => navigate(-1)}
+            className="w-full sm:w-auto h-10 px-space-md"
           >
             Go Back
-          </button>
-          <Link 
-            to="/" 
-            className="flex items-center justify-center h-10 px-space-md rounded-lg bg-primary text-on-primary font-title-sm text-title-sm hover:bg-primary-container transition-colors shadow-sm"
+          </Button>
+          <Button 
+            asChild
+            className="w-full sm:w-auto h-10 px-space-md"
           >
-            Return to Dashboard
-          </Link>
+            <Link to="/">
+              Return to Dashboard
+            </Link>
+          </Button>
         </div>
         
         <div className="mt-space-lg p-space-sm bg-surface-subtle border border-surface-border rounded-lg w-full text-left font-label-xs text-label-xs">
