@@ -1,5 +1,6 @@
 import { authClient } from '../lib/auth-client';
 import { useNavigate } from 'react-router-dom';
+import { AppShell } from '../components/layout/AppShell';
 
 export function Dashboard() {
   const { data: session, isPending } = authClient.useSession();
@@ -15,36 +16,31 @@ export function Dashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-white flex flex-col">
-      <header className="border-b border-neutral-800 p-4 flex justify-between items-center bg-neutral-900/50 backdrop-blur-md sticky top-0 z-50">
-        <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-blue-400">
-          Alinea App
-        </h1>
-        <div className="flex items-center gap-4">
-          <span className="text-neutral-400 text-sm">
-            Signed in as <strong className="text-white">{session.user.name}</strong>
-          </span>
-          <button
-            onClick={async () => {
-              await authClient.signOut();
-              navigate('/login');
-            }}
-            className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 transition-colors text-sm font-medium"
-          >
-            Sign Out
-          </button>
-        </div>
-      </header>
-      
-      <main className="flex-1 p-6 flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <h2 className="text-3xl font-semibold">Welcome to your Dashboard</h2>
-          <p className="text-neutral-400 max-w-lg mx-auto">
-            You are successfully authenticated via Better Auth on Cloudflare Workers. 
-            The Real-time Kanban board will be placed here soon.
+    <AppShell>
+      <div className="space-y-6">
+        <div>
+          <h2 className="text-2xl font-bold text-foreground tracking-tight">Overview</h2>
+          <p className="text-secondary-foreground text-[14px]">
+            Welcome back, {session.user.name}. Here's what's happening today.
           </p>
         </div>
-      </main>
-    </div>
+        
+        {/* Empty State for now */}
+        <div className="flex flex-col items-center justify-center p-12 bg-surface-container border border-border rounded-lg border-dashed">
+          <div className="w-12 h-12 rounded-full bg-surface-highest flex items-center justify-center mb-4">
+            <svg className="w-6 h-6 text-secondary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+            </svg>
+          </div>
+          <h3 className="text-[16px] font-semibold text-foreground mb-1">No boards yet</h3>
+          <p className="text-[14px] text-secondary-foreground text-center max-w-[300px] mb-6">
+            Get started by creating a new Kanban board to manage your tasks and features.
+          </p>
+          <button className="bg-primary hover:bg-primary-hover text-primary-foreground text-[14px] font-medium px-4 py-2 rounded-md transition-colors">
+            Create Board
+          </button>
+        </div>
+      </div>
+    </AppShell>
   );
 }
