@@ -4,12 +4,12 @@ compatibility_date = "2024-03-20"
 compatibility_flags = ["nodejs_compat"]
 
 [[durable_objects.bindings]]
-name = "MyServer"
-class_name = "MyServer"
+name = "BoardServer"
+class_name = "BoardServer"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["MyServer"]
+new_sqlite_classes = ["BoardServer", "MyServer"]
 
 [[d1_databases]]
 binding = "DB"

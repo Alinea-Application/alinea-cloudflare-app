@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { AppShell } from '../components/layout/AppShell';
 
 export default function Settings() {
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
@@ -39,7 +38,7 @@ export default function Settings() {
   };
 
   return (
-    <AppShell>
+    
       <div className="max-w-2xl mx-auto flex flex-col gap-8">
         <h1 className="text-2xl font-bold text-foreground">Settings</h1>
         
@@ -74,6 +73,6 @@ export default function Settings() {
           </div>
         </div>
       </div>
-    </AppShell>
+    
   );
 }

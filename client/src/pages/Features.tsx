@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AppShell } from '../components/layout/AppShell';
+
 import { FeatureCard } from '../components/features/FeatureCard';
 import { FeatureRequestModal } from '../components/features/FeatureRequestModal';
 import { authClient } from '../lib/auth-client';
@@ -76,99 +76,97 @@ export default function Features() {
   const filteredFeatures = features.filter(f => f.status === activeTab);
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto">
-        
-        {/* Header Section */}
+    <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto">
+      
+      {/* Header Section */}
+      <div className="flex items-center justify-between">
+        <div className="flex gap-4 border-b border-border w-full">
+          <button className="px-4 py-3 font-semibold text-primary border-b-2 border-primary text-[15px]">
+            Feedback Board
+          </button>
+          <button className="px-4 py-3 font-medium text-secondary-foreground hover:text-foreground text-[15px]">
+            Roadmap
+          </button>
+          <button className="px-4 py-3 font-medium text-secondary-foreground hover:text-foreground text-[15px]">
+            Changelog
+          </button>
+        </div>
+      </div>
+
+      {/* Filter and Tab Section (The Schematic Bar) */}
+      <div className="flex flex-col gap-4 bg-surface p-4 rounded-xl border border-border shadow-sm">
         <div className="flex items-center justify-between">
-          <div className="flex gap-4 border-b border-border w-full">
-            <button className="px-4 py-3 font-semibold text-primary border-b-2 border-primary text-[15px]">
-              Feedback Board
-            </button>
-            <button className="px-4 py-3 font-medium text-secondary-foreground hover:text-foreground text-[15px]">
-              Roadmap
-            </button>
-            <button className="px-4 py-3 font-medium text-secondary-foreground hover:text-foreground text-[15px]">
-              Changelog
-            </button>
-          </div>
-        </div>
+          {/* Tabs */}
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-[400px]">
+            <TabsList className="bg-surface-highest p-1 h-auto rounded-lg">
+              {tabs.map(tab => (
+                <TabsTrigger 
+                  key={tab.name}
+                  value={tab.name}
+                  className="flex items-center gap-2 px-4 py-1.5 rounded-md text-[13px] font-medium data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:shadow-sm"
+                >
+                  <tab.icon className={`w-4 h-4 ${activeTab === tab.name ? 'text-primary' : ''}`} />
+                  {tab.name}
+                  <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[11px] ${
+                    activeTab === tab.name 
+                      ? 'bg-primary-container text-primary font-bold' 
+                      : 'bg-surface-canvas text-secondary-foreground'
+                  }`}>
+                    {tab.count}
+                  </span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
 
-        {/* Filter and Tab Section (The Schematic Bar) */}
-        <div className="flex flex-col gap-4 bg-surface p-4 rounded-xl border border-border shadow-sm">
-          <div className="flex items-center justify-between">
-            {/* Tabs */}
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-[400px]">
-              <TabsList className="bg-surface-highest p-1 h-auto rounded-lg">
-                {tabs.map(tab => (
-                  <TabsTrigger 
-                    key={tab.name}
-                    value={tab.name}
-                    className="flex items-center gap-2 px-4 py-1.5 rounded-md text-[13px] font-medium data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:shadow-sm"
-                  >
-                    <tab.icon className={`w-4 h-4 ${activeTab === tab.name ? 'text-primary' : ''}`} />
-                    {tab.name}
-                    <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[11px] ${
-                      activeTab === tab.name 
-                        ? 'bg-primary-container text-primary font-bold' 
-                        : 'bg-surface-canvas text-secondary-foreground'
-                    }`}>
-                      {tab.count}
-                    </span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-
-            {/* Action Button */}
-            <Button 
-              onClick={() => setIsModalOpen(true)}
-              className="flex items-center gap-2 font-medium text-[13px] shadow-sm"
-            >
-              <Plus className="w-4 h-4" />
-              Request Feature
-            </Button>
-          </div>
-          
-          <div className="flex items-center justify-between pt-3 border-t border-border mt-1">
-            <p className="text-[12px] text-secondary-foreground uppercase tracking-wider font-semibold">
-              Showing {filteredFeatures.length} Community Requests
-            </p>
-            <p className="text-[12px] text-primary bg-primary-container px-3 py-1 rounded-full font-medium">
-              Your Available Votes: {(session?.user as any)?.role === 'enterprise' ? 'Unlimited (Enterprise 5x Multiplier)' : '5 Remaining'}
-            </p>
-          </div>
-        </div>
-
-        {/* Feature List */}
-        <div className="flex flex-col gap-4">
-          {filteredFeatures.map(feature => (
-            <FeatureCard 
-              key={feature.id}
-              id={feature.id}
-              title={feature.title}
-              description={feature.description}
-              votes={feature.votes}
-              status={feature.status}
-              onVote={handleVote}
-            />
-          ))}
-          
-          {filteredFeatures.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-16 bg-surface-highest rounded-xl border border-dashed border-border">
-              <p className="text-secondary-foreground text-[14px]">No requests found in {activeTab}</p>
-            </div>
-          )}
+          {/* Action Button */}
+          <Button 
+            onClick={() => setIsModalOpen(true)}
+            className="flex items-center gap-2 font-medium text-[13px] shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            Request Feature
+          </Button>
         </div>
         
-        {isModalOpen && (
-          <FeatureRequestModal 
-            onClose={() => setIsModalOpen(false)}
-            onSubmit={handleCreate}
-            onVoteExisting={handleVote}
+        <div className="flex items-center justify-between pt-3 border-t border-border mt-1">
+          <p className="text-[12px] text-secondary-foreground uppercase tracking-wider font-semibold">
+            Showing {filteredFeatures.length} Community Requests
+          </p>
+          <p className="text-[12px] text-primary bg-primary-container px-3 py-1 rounded-full font-medium">
+            Your Available Votes: {(session?.user as any)?.role === 'enterprise' ? 'Unlimited (Enterprise 5x Multiplier)' : '5 Remaining'}
+          </p>
+        </div>
+      </div>
+
+      {/* Feature List */}
+      <div className="flex flex-col gap-4">
+        {filteredFeatures.map(feature => (
+          <FeatureCard 
+            key={feature.id}
+            id={feature.id}
+            title={feature.title}
+            description={feature.description}
+            votes={feature.votes}
+            status={feature.status}
+            onVote={handleVote}
           />
+        ))}
+        
+        {filteredFeatures.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 bg-surface-highest rounded-xl border border-dashed border-border">
+            <p className="text-secondary-foreground text-[14px]">No requests found in {activeTab}</p>
+          </div>
         )}
       </div>
-    </AppShell>
+      
+      {isModalOpen && (
+        <FeatureRequestModal 
+          onClose={() => setIsModalOpen(false)}
+          onSubmit={handleCreate}
+          onVoteExisting={handleVote}
+        />
+      )}
+    </div>
   );
 }

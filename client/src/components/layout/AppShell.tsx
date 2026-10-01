@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, useNavigate, useParams, Outlet } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   Settings, 
@@ -7,28 +7,64 @@ import {
   LogOut,
   KanbanSquare,
   Search,
-  Bell
+  Bell,
+  ChevronDown
 } from 'lucide-react';
 import { authClient } from '../../lib/auth-client';
+import { useProjectStore } from '../../store/projectStore';
 
-interface AppShellProps {
-  children: ReactNode;
-}
-
-export function AppShell({ children }: AppShellProps) {
+export function AppShell() {
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();
+  const { slug } = useParams();
+  const { currentProject, setCurrentProject } = useProjectStore();
+  const [projects, setProjects] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!session) return;
+    
+    fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
+      headers: { 'Content-Type': 'application/json' },
+    })
+    .then(res => res.json())
+    .then(data => {
+      setProjects(data);
+      if (data.length === 0) {
+        navigate('/onboarding');
+      } else {
+        const found = data.find((p: any) => p.slug === slug);
+        if (found) {
+          setCurrentProject(found);
+        } else if (slug && data.length > 0) {
+          // If slug is invalid, redirect to first project
+          navigate(`/${data[0].slug}/dashboard`);
+        }
+      }
+      setLoading(false);
+    })
+    .catch(err => {
+      console.error(err);
+      setLoading(false);
+    });
+  }, [session, slug, navigate, setCurrentProject]);
 
   const handleSignOut = async () => {
     await authClient.signOut();
+    setCurrentProject(null);
     navigate('/login');
   };
 
+  if (loading) {
+    return <div className="min-h-screen bg-background flex items-center justify-center text-foreground font-semibold">Loading Workspace...</div>;
+  }
+
   const navItems = [
-    { name: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
-    { name: 'Feedback', icon: KanbanSquare, path: '/features' },
-    { name: 'Team', icon: Users, path: '/team' },
-    { name: 'Settings', icon: Settings, path: '/settings' },
+    { name: 'Dashboard', icon: LayoutDashboard, path: `/${currentProject?.slug}/dashboard` },
+    { name: 'Feedback', icon: KanbanSquare, path: `/${currentProject?.slug}/features` },
+    { name: 'Triage', icon: KanbanSquare, path: `/${currentProject?.slug}/triage` },
+    { name: 'Team', icon: Users, path: `/${currentProject?.slug}/team` },
+    { name: 'Settings', icon: Settings, path: `/${currentProject?.slug}/settings` },
   ];
 
   return (
@@ -37,11 +73,17 @@ export function AppShell({ children }: AppShellProps) {
       <aside className="w-[260px] border-r border-border bg-surface-canvas flex flex-col hidden md:flex h-screen sticky top-0">
         
         {/* Brand Header */}
-        <div className="h-[64px] border-b border-border flex items-center px-6">
-          <div className="w-8 h-8 rounded bg-primary flex items-center justify-center mr-3 shadow-[0_0_12px_rgba(78,222,163,0.3)]">
-            <KanbanSquare className="w-5 h-5 text-primary-foreground" />
+        <div className="h-[64px] border-b border-border flex items-center justify-between px-6 cursor-pointer hover:bg-surface-highest transition-colors">
+          <div className="flex items-center">
+            <div className="w-8 h-8 rounded bg-primary flex items-center justify-center mr-3 shadow-[0_0_12px_rgba(78,222,163,0.3)]">
+              <KanbanSquare className="w-5 h-5 text-primary-foreground" />
+            </div>
+            <div className="flex flex-col">
+              <span className="font-bold text-[14px] text-foreground tracking-tight leading-tight">{currentProject?.name}</span>
+              <span className="text-[11px] text-secondary-foreground font-medium">{currentProject?.role}</span>
+            </div>
           </div>
-          <span className="font-bold text-[16px] text-foreground tracking-tight">Alinea</span>
+          <ChevronDown className="w-4 h-4 text-secondary-foreground" />
         </div>
 
         {/* Navigation Links */}
@@ -119,7 +161,7 @@ export function AppShell({ children }: AppShellProps) {
         {/* Page Content Viewport */}
         <div className="flex-1 overflow-auto p-6">
           <div className="max-w-[1400px] mx-auto w-full">
-            {children}
+            <Outlet />
           </div>
         </div>
       </main>

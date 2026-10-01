@@ -1,19 +1,29 @@
-import { Routes, Route, Link, Navigate } from 'react-router-dom';
+import { Routes, Route, Link, Navigate, Outlet } from 'react-router-dom';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import Features from './pages/Features';
 import Settings from './pages/Settings';
+import Triage from './pages/Triage';
+import { Onboarding } from './pages/Onboarding';
 import { authClient } from './lib/auth-client';
+import { AppShell } from './components/layout/AppShell';
 
 function App() {
   return (
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
-      <Route path="/dashboard" element={<Dashboard />} />
-      <Route path="/features" element={<Features />} />
-      <Route path="/settings" element={<Settings />} />
-      <Route path="/boards" element={<Navigate to="/features" replace />} />
+      <Route path="/onboarding" element={<Onboarding />} />
+      
+      {/* Protected routes wrapped in AppShell */}
+      <Route path="/:slug" element={<AppShell />}>
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<Dashboard />} />
+        <Route path="features" element={<Features />} />
+        <Route path="triage" element={<Triage />} />
+        <Route path="settings" element={<Settings />} />
+        <Route path="boards" element={<Navigate to="features" replace />} />
+      </Route>
     </Routes>
   );
 }

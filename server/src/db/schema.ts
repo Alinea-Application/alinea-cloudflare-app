@@ -59,9 +59,32 @@ export const verification = sqliteTable("verification", {
 
 // --- Application Core Tables ---
 
-// Workspaces / Boards
+// Projects (Like Jira Projects)
+export const projects = sqliteTable('projects', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  
+  // Billing
+  tier: text('tier').default('free').notNull(), // 'free', 'pro', 'enterprise'
+  stripeCustomerId: text('stripe_customer_id'),
+  stripeSubscriptionId: text('stripe_subscription_id'),
+  
+  createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),
+});
+
+export const projectMembers = sqliteTable('project_members', {
+  id: text('id').primaryKey(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  role: text('role').default('member').notNull(), // 'owner', 'admin', 'member'
+  createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),
+});
+
+// Workspaces / Boards within a Project
 export const boards = sqliteTable('boards', {
   id: text('id').primaryKey(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),
 });
@@ -74,9 +97,10 @@ export const columns = sqliteTable('columns', {
   order: integer('order').notNull(),
 });
 
-// Sprints / Release Milestones
+// Sprints / Release Milestones within a Project
 export const sprints = sqliteTable('sprints', {
   id: text('id').primaryKey(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
   name: text('name').notNull(), // e.g., "Sprint 23"
   startDate: integer('start_date', { mode: 'timestamp' }),
   endDate: integer('end_date', { mode: 'timestamp' }),
@@ -86,7 +110,8 @@ export const sprints = sqliteTable('sprints', {
 // Tasks / Feature Requests (The universal work item)
 export const tasks = sqliteTable('tasks', {
   id: text('id').primaryKey(), // e.g., "FEATURE-104"
-  columnId: text('column_id').notNull().references(() => columns.id, { onDelete: 'cascade' }),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  columnId: text('column_id').references(() => columns.id, { onDelete: 'set null' }),
   sprintId: text('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
   
   // Core Info

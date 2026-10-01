@@ -26,24 +26,33 @@ app.all("/api/auth/*", (c) => {
 import { featuresRouter } from "./routes/features";
 import { sprintsRouter } from "./routes/sprints";
 import { settingsRouter } from "./routes/settings";
+import { projectsRouter } from "./routes/projects";
 
 app.route("/api/features", featuresRouter);
 app.route("/api/sprints", sprintsRouter);
 app.route("/api/settings", settingsRouter);
+app.route("/api/projects", projectsRouter);
 
-export class MyServer extends Server {
-  onConnect(connection: any) {
-    console.log("Client connected:", connection.id);
-  }
-  
-  onMessage(connection: any, message: string) {
-    // Broadcast the message to all clients
-    this.broadcast(message);
+import { routePartykitRequest } from "partyserver";
+import { YPartyServer } from "y-partyserver";
+
+// Our new real-time BoardServer for CRDT state
+export class BoardServer extends YPartyServer {
+  async onConnect(conn: any, ctx: any) {
+    // We can add auth checks here in the future
+    return super.onConnect(conn, ctx);
   }
 }
 
 export default {
   async fetch(request: Request, env: any, ctx: ExecutionContext) {
+    // 1. Intercept partyserver WebSocket requests (e.g. /parties/board/:id)
+    const partyRes = await routePartykitRequest(request, env);
+    if (partyRes) {
+      return partyRes;
+    }
+    
+    // 2. Fallback to standard Hono REST API routing
     return app.fetch(request, env, ctx);
   }
 };
