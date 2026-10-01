@@ -9,7 +9,7 @@ class_name = "BoardServer"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["BoardServer", "MyServer"]
+new_classes = ["BoardServer", "MyServer"]
 
 [[migrations]]
 tag = "v2"
