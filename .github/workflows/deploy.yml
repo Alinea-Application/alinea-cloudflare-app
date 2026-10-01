@@ -25,6 +25,14 @@ jobs:
       - name: Build frontend
         run: npm run build --workspace client
 
+      - name: Create Cloudflare Pages Project (if missing)
+        uses: cloudflare/wrangler-action@v3
+        continue-on-error: true
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create alinea-cloudflare-app-client --production-branch main
+
       - name: Deploy Client to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
