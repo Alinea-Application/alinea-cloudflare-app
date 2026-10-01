@@ -24,7 +24,8 @@ export function getAuth(env: { DB: D1Database }) {
     },
     trustedOrigins: [
       "http://localhost:5173",
-      "https://alinea-cloudflare-app-client.pages.dev"
+      "https://alinea-cloudflare-app-client.pages.dev",
+      "https://alinea.pataljunior.com"
     ],
     advanced: {
       defaultCookieAttributes: {
