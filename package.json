@@ -1,0 +1,14 @@
+{
+  "name": "alinea-cloudflare-app",
+  "version": "1.0.0",
+  "description": "Serverless SPA deployed at the edge",
+  "private": true,
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspaces",
+    "build": "npm run build --workspaces"
+  }
+}
