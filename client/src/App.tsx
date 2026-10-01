@@ -1,10 +1,11 @@
-import { Routes, Route, Link, Navigate, Outlet } from 'react-router-dom';
+import { Routes, Route, Link, Navigate } from 'react-router-dom';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import Features from './pages/Features';
 import Settings from './pages/Settings';
 import Triage from './pages/Triage';
 import { Onboarding } from './pages/Onboarding';
+import { NotFound } from './pages/NotFound';
 import { authClient } from './lib/auth-client';
 import { AppShell } from './components/layout/AppShell';
 
@@ -24,6 +25,9 @@ function App() {
         <Route path="settings" element={<Settings />} />
         <Route path="boards" element={<Navigate to="features" replace />} />
       </Route>
+      
+      {/* 404 Catch All */}
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }

@@ -2,7 +2,8 @@ import { useEffect, useState, useCallback } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import * as Y from 'yjs';
 import YPartyKitProvider from 'y-partykit/provider';
-import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
+import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
+import type { DropResult } from '@hello-pangea/dnd';
 
 interface Task {
   id: string;

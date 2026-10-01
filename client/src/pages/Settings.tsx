@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { authClient } from '../lib/auth-client';
 
 export default function Settings() {
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');

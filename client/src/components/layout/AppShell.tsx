@@ -18,7 +18,6 @@ export function AppShell() {
   const navigate = useNavigate();
   const { slug } = useParams();
   const { currentProject, setCurrentProject } = useProjectStore();
-  const [projects, setProjects] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -29,7 +28,6 @@ export function AppShell() {
     })
     .then(res => res.json())
     .then(data => {
-      setProjects(data);
       if (data.length === 0) {
         navigate('/onboarding');
       } else {
