@@ -21,6 +21,16 @@ export function getAuth(env: { DB: D1Database }) {
           defaultValue: "customer"
         }
       }
+    },
+    trustedOrigins: [
+      "http://localhost:5173",
+      "https://alinea-cloudflare-app-client.pages.dev"
+    ],
+    advanced: {
+      defaultCookieAttributes: {
+        sameSite: "none",
+        secure: true,
+      }
     }
   });
 }

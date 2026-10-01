@@ -2,8 +2,20 @@ import { Server } from "partyserver";
 import { Hono } from "hono";
 import { getAuth } from "./auth";
 
+import { cors } from "hono/cors";
+
 // A basic Hono app for standard HTTP routing
 const app = new Hono<{ Bindings: { DB: D1Database } }>();
+
+app.use("/api/*", cors({
+  origin: (origin) => {
+    if (!origin) return "*";
+    return origin;
+  },
+  credentials: true,
+  allowHeaders: ["Content-Type", "Authorization"],
+  allowMethods: ["POST", "GET", "OPTIONS", "PUT", "DELETE"],
+}));
 
 app.get("/", (c) => c.text("Hello from the Edge Backend API!"));
 

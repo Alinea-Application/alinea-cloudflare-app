@@ -1,5 +1,5 @@
 import { createAuthClient } from "better-auth/react"
 
 export const authClient = createAuthClient({
-    baseURL: "http://localhost:8787" // The default port for wrangler dev
+    baseURL: import.meta.env.DEV ? "http://localhost:8787" : "https://alinea-cloudflare-app-server.eduardopiresabrantes.workers.dev"
 })
