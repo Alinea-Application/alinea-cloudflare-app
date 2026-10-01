@@ -13,5 +13,5 @@ new_classes = ["MyServer"]
 [[d1_databases]]
 binding = "DB"
 database_name = "alinea_db"
-database_id = "local-dev-db-only"
+database_id = "41db5930-f919-4feb-8c96-894d4b95bddc"
 migrations_dir = "drizzle"
