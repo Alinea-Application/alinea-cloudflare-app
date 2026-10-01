@@ -1,5 +1,7 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useProjectStore } from '../store/projectStore';
+import * as Y from 'yjs';
+import YPartyKitProvider from 'y-partyserver/provider';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import type { DropResult } from '@hello-pangea/dnd';
 import { Button } from '../components/ui/button';
@@ -12,13 +14,12 @@ import {
   DialogDescription,
   DialogFooter,
 } from '../components/ui/dialog';
-import { Plus, GripVertical } from 'lucide-react';
+import { Plus, GripVertical, Users } from 'lucide-react';
 
 interface Task {
   id: string;
   title: string;
   description: string;
-  status: string;
   columnId: string;
   order: number;
 }
@@ -44,27 +45,83 @@ export default function Triage() {
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [addToColumn, setAddToColumn] = useState('triage');
+  const [connected, setConnected] = useState(false);
+  const [peerCount, setPeerCount] = useState(0);
+  
+  const ydocRef = useRef<Y.Doc | null>(null);
+  const providerRef = useRef<YPartyKitProvider | null>(null);
 
-  // Load features from the DB and map them to board tasks
   useEffect(() => {
     if (!currentProject) return;
+
+    // 1. Create Yjs document and connect to the BoardServer Durable Object
+    const doc = new Y.Doc();
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8787';
+    const wsHost = apiUrl.replace(/^https?:\/\//, '');
+
+    const provider = new YPartyKitProvider(
+      wsHost,
+      `board-${currentProject.id}`,
+      doc,
+      { party: 'boardserver' }
+    );
+
+    ydocRef.current = doc;
+    providerRef.current = provider;
+
+    // Track connection state
+    provider.on('status', (event: { status: string }) => {
+      setConnected(event.status === 'connected');
+    });
+
+    // Track awareness (connected peers)
+    provider.awareness.on('change', () => {
+      setPeerCount(provider.awareness.getStates().size);
+    });
+
+    // 2. Listen for CRDT changes on the shared tasks array
+    const yTasks = doc.getArray<Task>('tasks');
     
-    fetch(`${import.meta.env.VITE_API_URL}/api/features`, { credentials: 'include' })
-      .then(res => res.json())
-      .then((data: any[]) => {
-        if (Array.isArray(data)) {
-          const mapped: Task[] = data.map((f, i) => ({
-            id: f.id,
-            title: f.title,
-            description: f.description || '',
-            status: f.status || 'Trending',
-            columnId: mapStatusToColumn(f.status),
-            order: i,
-          }));
-          setTasks(mapped);
-        }
-      })
-      .catch(console.error);
+    const syncFromYjs = () => {
+      setTasks(yTasks.toJSON() as Task[]);
+    };
+
+    yTasks.observe(syncFromYjs);
+
+    // 3. If the Yjs doc is empty, seed it with data from the DB
+    provider.on('sync', (synced: boolean) => {
+      if (synced && yTasks.length === 0) {
+        // First connection — load initial data from REST API
+        fetch(`${import.meta.env.VITE_API_URL}/api/features`, { credentials: 'include' })
+          .then(res => res.json())
+          .then((data: any[]) => {
+            if (Array.isArray(data) && data.length > 0 && yTasks.length === 0) {
+              doc.transact(() => {
+                data.forEach((f, i) => {
+                  yTasks.push([{
+                    id: f.id,
+                    title: f.title,
+                    description: f.description || '',
+                    columnId: mapStatusToColumn(f.status),
+                    order: i,
+                  }]);
+                });
+              });
+            }
+          })
+          .catch(console.error);
+      }
+    });
+
+    // Initial sync in case data is already present
+    syncFromYjs();
+
+    return () => {
+      provider.destroy();
+      doc.destroy();
+      ydocRef.current = null;
+      providerRef.current = null;
+    };
   }, [currentProject]);
 
   const mapStatusToColumn = (status: string): string => {
@@ -78,37 +135,61 @@ export default function Triage() {
   };
 
   const onDragEnd = useCallback((result: DropResult) => {
-    if (!result.destination) return;
+    if (!result.destination || !ydocRef.current) return;
     
     const { source, destination, draggableId } = result;
     if (source.droppableId === destination.droppableId && source.index === destination.index) return;
 
-    setTasks(prev => {
-      const updated = prev.map(t => 
-        t.id === draggableId ? { ...t, columnId: destination.droppableId } : t
+    const doc = ydocRef.current;
+    const yTasks = doc.getArray<Task>('tasks');
+    const taskArray = yTasks.toJSON() as Task[];
+    
+    const taskIndex = taskArray.findIndex(t => t.id === draggableId);
+    if (taskIndex === -1) return;
+    
+    const task = taskArray[taskIndex];
+
+    // CRDT transaction — this automatically syncs to all connected peers
+    doc.transact(() => {
+      yTasks.delete(taskIndex, 1);
+      const updatedTask = { ...task, columnId: destination.droppableId };
+      // Insert at the right position based on destination index
+      const destTasks = taskArray.filter((_t, i) => _t.columnId === destination.droppableId && i !== taskIndex);
+      const insertIndex = taskArray.filter((_t, i) => i !== taskIndex).findIndex(
+        (t) => t.columnId === destination.droppableId && destTasks.indexOf(t) === destination.index
       );
-      return updated;
+      if (insertIndex >= 0) {
+        yTasks.insert(insertIndex, [updatedTask]);
+      } else {
+        yTasks.push([updatedTask]);
+      }
     });
   }, []);
 
   const handleAddTask = () => {
-    if (!newTitle.trim()) return;
+    if (!newTitle.trim() || !ydocRef.current) return;
+
+    const doc = ydocRef.current;
+    const yTasks = doc.getArray<Task>('tasks');
     
     const newTask: Task = {
       id: crypto.randomUUID(),
       title: newTitle,
       description: newDescription,
-      status: 'triage',
       columnId: addToColumn,
-      order: tasks.length,
+      order: yTasks.length,
     };
+
+    // CRDT insert — syncs to all peers automatically
+    doc.transact(() => {
+      yTasks.push([newTask]);
+    });
     
-    setTasks(prev => [...prev, newTask]);
     setNewTitle('');
     setNewDescription('');
     setIsAddOpen(false);
 
-    // Persist to DB
+    // Also persist to DB
     fetch(`${import.meta.env.VITE_API_URL}/api/features`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -126,10 +207,25 @@ export default function Triage() {
         <div>
           <h1 className="text-[24px] font-bold tracking-[-0.02em] text-foreground">Triage Board</h1>
           <p className="text-[14px] text-secondary-foreground mt-1">
-            Drag and drop to prioritize features for <span className="font-semibold text-foreground">{currentProject.name}</span>.
+            Real-time collaborative triage for <span className="font-semibold text-foreground">{currentProject.name}</span>.
           </p>
         </div>
         <div className="flex items-center gap-3">
+          {/* Live sync indicator */}
+          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-[12px] font-semibold ${
+            connected 
+              ? 'bg-primary-container border-primary/25 text-primary' 
+              : 'bg-surface-highest border-border text-secondary-foreground'
+          }`}>
+            <span className={`w-2 h-2 rounded-full ${connected ? 'bg-primary animate-pulse' : 'bg-secondary-foreground'}`} />
+            {connected ? 'Live' : 'Connecting...'}
+          </div>
+          {peerCount > 1 && (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-highest border border-border text-[12px] font-medium text-secondary-foreground">
+              <Users className="w-3.5 h-3.5" />
+              {peerCount} online
+            </div>
+          )}
           <Button onClick={() => setIsAddOpen(true)}>
             <Plus className="w-4 h-4" />
             Add Task
@@ -202,7 +298,6 @@ export default function Triage() {
                       ))}
                       {provided.placeholder}
                       
-                      {/* Empty state */}
                       {columnTasks.length === 0 && !snapshot.isDraggingOver && (
                         <div className="flex-1 flex items-center justify-center text-[12px] text-secondary-foreground py-8">
                           Drop items here
@@ -223,7 +318,7 @@ export default function Triage() {
           <DialogHeader>
             <DialogTitle>Add New Task</DialogTitle>
             <DialogDescription>
-              Create a new task for the triage board.
+              Create a new task. It will be synced to all connected team members in real-time.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4 py-2">
