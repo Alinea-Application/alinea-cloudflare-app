@@ -8,11 +8,29 @@ import {
   KanbanSquare,
   Search,
   Bell,
-  ChevronDown
+  ChevronDown,
+  Plus,
+  Check,
+  Inbox
 } from 'lucide-react';
 import { authClient } from '../../lib/auth-client';
 import { useProjectStore } from '../../store/projectStore';
 import { Button } from '../ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu';
+
+interface Project {
+  id: string;
+  name: string;
+  slug: string;
+  role: string;
+}
 
 export function AppShell() {
   const { data: session } = authClient.useSession();
@@ -20,6 +38,7 @@ export function AppShell() {
   const { slug } = useParams();
   const { currentProject, setCurrentProject } = useProjectStore();
   const [loading, setLoading] = useState(true);
+  const [projects, setProjects] = useState<Project[]>([]);
 
   useEffect(() => {
     if (!session) return;
@@ -33,12 +52,14 @@ export function AppShell() {
       if (data.length === 0) {
         navigate('/onboarding');
       } else {
-        const found = data.find((p: any) => p.slug === slug);
+        setProjects(data);
+        const found = data.find((p: Project) => p.slug === slug);
         if (found) {
           setCurrentProject(found);
-        } else if (slug && data.length > 0) {
-          // If slug is invalid, redirect to first project
-          navigate(`/${data[0].slug}/dashboard`);
+        } else {
+          // Slug doesn't match any project — redirect to first one
+          setCurrentProject(data[0]);
+          navigate(`/${data[0].slug}/dashboard`, { replace: true });
         }
       }
       setLoading(false);
@@ -55,36 +76,79 @@ export function AppShell() {
     navigate('/login');
   };
 
+  const handleSwitchProject = (project: Project) => {
+    setCurrentProject(project);
+    navigate(`/${project.slug}/dashboard`);
+  };
+
   if (loading) {
-    return <div className="min-h-screen bg-background flex items-center justify-center text-foreground font-semibold">Loading Workspace...</div>;
+    return <div className="min-h-screen bg-surface-canvas flex items-center justify-center text-foreground font-semibold">Loading Workspace...</div>;
   }
 
   const navItems = [
     { name: 'Dashboard', icon: LayoutDashboard, path: `/${currentProject?.slug}/dashboard` },
-    { name: 'Feedback', icon: KanbanSquare, path: `/${currentProject?.slug}/features` },
+    { name: 'Feedback', icon: Inbox, path: `/${currentProject?.slug}/features` },
     { name: 'Triage', icon: KanbanSquare, path: `/${currentProject?.slug}/triage` },
     { name: 'Team', icon: Users, path: `/${currentProject?.slug}/team` },
     { name: 'Settings', icon: Settings, path: `/${currentProject?.slug}/settings` },
   ];
 
   return (
-    <div className="min-h-screen bg-background flex w-full">
+    <div className="min-h-screen bg-surface-canvas flex w-full">
       {/* Sidebar Navigation */}
       <aside className="w-[260px] border-r border-border bg-surface-canvas flex flex-col hidden md:flex h-screen sticky top-0">
         
-        {/* Brand Header */}
-        <div className="h-[64px] border-b border-border flex items-center justify-between px-6 cursor-pointer hover:bg-surface-highest transition-colors">
-          <div className="flex items-center">
-            <div className="w-8 h-8 rounded bg-primary flex items-center justify-center mr-3 shadow-[0_0_12px_rgba(78,222,163,0.3)]">
-              <KanbanSquare className="w-5 h-5 text-primary-foreground" />
-            </div>
-            <div className="flex flex-col">
-              <span className="font-bold text-[14px] text-foreground tracking-tight leading-tight">{currentProject?.name}</span>
-              <span className="text-[11px] text-secondary-foreground font-medium">{currentProject?.role}</span>
-            </div>
-          </div>
-          <ChevronDown className="w-4 h-4 text-secondary-foreground" />
-        </div>
+        {/* Project Switcher (Radix DropdownMenu) */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button className="h-[64px] border-b border-border flex items-center justify-between px-6 cursor-pointer hover:bg-surface-highest transition-colors w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+              <div className="flex items-center">
+                <div className="w-8 h-8 rounded bg-primary flex items-center justify-center mr-3 shadow-[0_0_12px_rgba(78,222,163,0.3)]">
+                  <KanbanSquare className="w-5 h-5 text-primary-foreground" />
+                </div>
+                <div className="flex flex-col">
+                  <span className="font-bold text-[14px] text-foreground tracking-tight leading-tight">{currentProject?.name}</span>
+                  <span className="text-[11px] text-secondary-foreground font-medium capitalize">{currentProject?.role}</span>
+                </div>
+              </div>
+              <ChevronDown className="w-4 h-4 text-secondary-foreground" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-[240px]">
+            <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-secondary-foreground font-semibold">
+              Your Workspaces
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {projects.map(project => (
+              <DropdownMenuItem
+                key={project.id}
+                onClick={() => handleSwitchProject(project)}
+                className="flex items-center justify-between cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded bg-primary-container flex items-center justify-center">
+                    <span className="text-[10px] font-bold text-primary">{project.name.charAt(0).toUpperCase()}</span>
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="text-[13px] font-medium">{project.name}</span>
+                    <span className="text-[11px] text-secondary-foreground capitalize">{project.role}</span>
+                  </div>
+                </div>
+                {currentProject?.id === project.id && (
+                  <Check className="w-4 h-4 text-primary" />
+                )}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => navigate('/onboarding')}
+              className="cursor-pointer"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              Create New Workspace
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {/* Navigation Links */}
         <nav className="flex-1 px-3 py-6 space-y-1 overflow-y-auto">
@@ -134,12 +198,12 @@ export function AppShell() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-w-0 bg-background">
+      <main className="flex-1 flex flex-col min-w-0 bg-surface-canvas">
         
         {/* Top Header */}
         <header className="h-[64px] border-b border-border bg-surface-canvas flex items-center justify-between px-6 sticky top-0 z-10">
           
-          {/* Left: Global Search Placeholder */}
+          {/* Left: Global Search */}
           <div className="flex items-center flex-1">
             <div className="relative w-full max-w-md hidden sm:block">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-secondary-foreground" />
@@ -155,7 +219,7 @@ export function AppShell() {
           <div className="flex items-center gap-4">
             <Button variant="ghost" size="icon" className="relative text-secondary-foreground rounded-full hover:bg-surface-highest">
               <Bell className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent-danger border border-surface-canvas"></span>
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-destructive border border-surface-canvas"></span>
             </Button>
           </div>
         </header>

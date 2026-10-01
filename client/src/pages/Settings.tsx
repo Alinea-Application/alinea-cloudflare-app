@@ -52,27 +52,30 @@ export default function Settings() {
           </div>
           
           <div className="flex gap-4">
-            <button 
+            <Button 
+              variant="outline"
               onClick={() => handleThemeChange('system')}
-              className={`flex-1 py-3 px-4 border rounded-lg flex flex-col items-center gap-2 transition-colors ${theme === 'system' ? 'border-primary bg-primary-container text-primary' : 'border-border bg-surface-canvas hover:border-primary/50 text-foreground'}`}
+              className={`flex-1 py-3 h-auto flex flex-col items-center gap-2 ${theme === 'system' ? 'border-primary bg-primary-container text-primary' : ''}`}
             >
               <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-surface-highest to-foreground/20" />
               <span className="font-medium text-[14px]">System</span>
-            </button>
-            <button 
+            </Button>
+            <Button 
+              variant="outline"
               onClick={() => handleThemeChange('light')}
-              className={`flex-1 py-3 px-4 border rounded-lg flex flex-col items-center gap-2 transition-colors ${theme === 'light' ? 'border-primary bg-primary-container text-primary' : 'border-border bg-surface-canvas hover:border-primary/50 text-foreground'}`}
+              className={`flex-1 py-3 h-auto flex flex-col items-center gap-2 ${theme === 'light' ? 'border-primary bg-primary-container text-primary' : ''}`}
             >
               <div className="w-8 h-8 rounded-full bg-white border border-border" />
               <span className="font-medium text-[14px]">Light</span>
-            </button>
-            <button 
+            </Button>
+            <Button 
+              variant="outline"
               onClick={() => handleThemeChange('dark')}
-              className={`flex-1 py-3 px-4 border rounded-lg flex flex-col items-center gap-2 transition-colors ${theme === 'dark' ? 'border-primary bg-primary-container text-primary' : 'border-border bg-surface-canvas hover:border-primary/50 text-foreground'}`}
+              className={`flex-1 py-3 h-auto flex flex-col items-center gap-2 ${theme === 'dark' ? 'border-primary bg-primary-container text-primary' : ''}`}
             >
               <div className="w-8 h-8 rounded-full bg-zinc-900 border border-zinc-700" />
               <span className="font-medium text-[14px]">Dark</span>
-            </button>
+            </Button>
           </div>
         </div>
         

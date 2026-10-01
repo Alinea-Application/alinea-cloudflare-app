@@ -1,51 +1,55 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/button';
+import { AlertTriangle } from 'lucide-react';
 
 export function NotFound() {
   const navigate = useNavigate();
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-background text-foreground p-space-md">
-      <div className="flex flex-col items-center max-w-md w-full bg-surface-container border border-surface-border p-space-xl rounded-xl shadow-sm text-center">
-        <div className="mb-space-md">
-          <span className="font-label-xs text-label-xs px-2 py-1 rounded-full bg-surface-muted text-text-muted border border-surface-border">
-            HTTP 404
+    <div className="flex flex-col items-center justify-center min-h-screen bg-surface-canvas text-foreground p-6">
+      <div className="flex flex-col items-center max-w-md w-full bg-surface border border-border p-8 rounded-xl shadow-[0_4px_20px_-2px_rgba(0,0,0,0.5)] text-center">
+        <div className="mb-4">
+          <div className="w-14 h-14 rounded-full bg-primary-container flex items-center justify-center mx-auto mb-4">
+            <AlertTriangle className="w-7 h-7 text-primary" />
+          </div>
+          <span className="font-mono text-[11px] font-semibold tracking-[0.03em] uppercase px-2.5 py-1 rounded-full bg-surface-highest text-secondary-foreground border border-border">
+            ERROR 404
           </span>
         </div>
-        <h1 className="font-headline-lg text-headline-lg text-text-primary tracking-tight mb-space-sm">
-          System Fault
+        <h1 className="text-[24px] font-bold text-foreground tracking-[-0.02em] leading-[1.25] mb-2">
+          Page Not Found
         </h1>
-        <p className="font-body-lg text-body-lg text-text-secondary mb-space-xl">
-          The requested route endpoint could not be resolved. This module may have been moved, deleted, or you might not have the correct permissions.
+        <p className="text-[14px] text-secondary-foreground leading-relaxed mb-6">
+          The requested route could not be resolved. This page may have been moved, deleted, or you might not have the correct permissions.
         </p>
         
-        <div className="w-full flex flex-col gap-space-sm sm:flex-row sm:justify-center">
+        <div className="w-full flex flex-col gap-3 sm:flex-row sm:justify-center">
           <Button 
             variant="outline"
             onClick={() => navigate(-1)}
-            className="w-full sm:w-auto h-10 px-space-md"
+            className="w-full sm:w-auto"
           >
             Go Back
           </Button>
           <Button 
             asChild
-            className="w-full sm:w-auto h-10 px-space-md"
+            className="w-full sm:w-auto"
           >
             <Link to="/">
-              Return to Dashboard
+              Return Home
             </Link>
           </Button>
         </div>
         
-        <div className="mt-space-lg p-space-sm bg-surface-subtle border border-surface-border rounded-lg w-full text-left font-label-xs text-label-xs">
-          <div className="flex items-center justify-between text-text-muted mb-1">
-            <span>Diagnostic Details</span>
-            <span className="text-terminal-rose flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-terminal-rose animate-pulse" />
+        <div className="mt-6 p-3 bg-surface-highest border border-border rounded-lg w-full text-left">
+          <div className="flex items-center justify-between text-[11px] font-medium text-secondary-foreground mb-1.5 font-mono tracking-[0.01em]">
+            <span>Diagnostic</span>
+            <span className="text-destructive flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-destructive animate-pulse" />
               Route Not Found
             </span>
           </div>
-          <div className="text-text-secondary mt-1">
-            Target URL: {window.location.pathname}
+          <div className="text-[12px] text-secondary-foreground font-mono">
+            Target: {window.location.pathname}
           </div>
         </div>
       </div>
