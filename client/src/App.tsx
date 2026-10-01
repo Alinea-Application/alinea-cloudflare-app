@@ -1,6 +1,8 @@
-import { Routes, Route, Link } from 'react-router-dom';
+import { Routes, Route, Link, Navigate } from 'react-router-dom';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
+import Features from './pages/Features';
+import Settings from './pages/Settings';
 import { authClient } from './lib/auth-client';
 
 function App() {
@@ -9,6 +11,9 @@ function App() {
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/dashboard" element={<Dashboard />} />
+      <Route path="/features" element={<Features />} />
+      <Route path="/settings" element={<Settings />} />
+      <Route path="/boards" element={<Navigate to="/features" replace />} />
     </Routes>
   );
 }

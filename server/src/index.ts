@@ -25,9 +25,11 @@ app.all("/api/auth/*", (c) => {
 
 import { featuresRouter } from "./routes/features";
 import { sprintsRouter } from "./routes/sprints";
+import { settingsRouter } from "./routes/settings";
 
 app.route("/api/features", featuresRouter);
 app.route("/api/sprints", sprintsRouter);
+app.route("/api/settings", settingsRouter);
 
 export class MyServer extends Server {
   onConnect(connection: any) {

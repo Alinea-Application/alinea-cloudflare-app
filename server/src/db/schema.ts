@@ -15,6 +15,12 @@ export const user = sqliteTable("user", {
   role: text('role').default('customer').notNull(),
 });
 
+export const userSettings = sqliteTable("user_settings", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: 'cascade' }),
+  theme: text("theme").default('system').notNull(),
+});
+
 export const session = sqliteTable("session", {
 	id: text("id").primaryKey(),
 	expiresAt: integer("expiresAt", { mode: "timestamp" }).notNull(),

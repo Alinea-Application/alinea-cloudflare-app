@@ -26,7 +26,7 @@ export function AppShell({ children }: AppShellProps) {
 
   const navItems = [
     { name: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
-    { name: 'Boards', icon: KanbanSquare, path: '/boards' },
+    { name: 'Feedback', icon: KanbanSquare, path: '/features' },
     { name: 'Team', icon: Users, path: '/team' },
     { name: 'Settings', icon: Settings, path: '/settings' },
   ];
