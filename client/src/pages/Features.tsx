@@ -4,6 +4,8 @@ import { FeatureCard } from '../components/features/FeatureCard';
 import { FeatureRequestModal } from '../components/features/FeatureRequestModal';
 import { authClient } from '../lib/auth-client';
 import { Flame, Activity, Calendar, CheckCircle2, Plus } from 'lucide-react';
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 
 interface Feature {
   id: string;
@@ -96,38 +98,36 @@ export default function Features() {
         <div className="flex flex-col gap-4 bg-surface p-4 rounded-xl border border-border shadow-sm">
           <div className="flex items-center justify-between">
             {/* Tabs */}
-            <div className="flex items-center gap-1 bg-surface-highest p-1 rounded-lg">
-              {tabs.map(tab => (
-                <button
-                  key={tab.name}
-                  onClick={() => setActiveTab(tab.name)}
-                  className={`flex items-center gap-2 px-4 py-1.5 rounded-md text-[13px] font-medium transition-colors ${
-                    activeTab === tab.name 
-                      ? 'bg-surface text-primary shadow-sm' 
-                      : 'text-secondary-foreground hover:text-foreground'
-                  }`}
-                >
-                  <tab.icon className={`w-4 h-4 ${activeTab === tab.name ? 'text-primary' : ''}`} />
-                  {tab.name}
-                  <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[11px] ${
-                    activeTab === tab.name 
-                      ? 'bg-primary-container text-primary font-bold' 
-                      : 'bg-surface-canvas text-secondary-foreground'
-                  }`}>
-                    {tab.count}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-[400px]">
+              <TabsList className="bg-surface-highest p-1 h-auto rounded-lg">
+                {tabs.map(tab => (
+                  <TabsTrigger 
+                    key={tab.name}
+                    value={tab.name}
+                    className="flex items-center gap-2 px-4 py-1.5 rounded-md text-[13px] font-medium data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:shadow-sm"
+                  >
+                    <tab.icon className={`w-4 h-4 ${activeTab === tab.name ? 'text-primary' : ''}`} />
+                    {tab.name}
+                    <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[11px] ${
+                      activeTab === tab.name 
+                        ? 'bg-primary-container text-primary font-bold' 
+                        : 'bg-surface-canvas text-secondary-foreground'
+                    }`}>
+                      {tab.count}
+                    </span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
 
             {/* Action Button */}
-            <button 
+            <Button 
               onClick={() => setIsModalOpen(true)}
-              className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg font-medium text-[13px] hover:bg-primary/90 transition-colors shadow-sm"
+              className="flex items-center gap-2 font-medium text-[13px] shadow-sm"
             >
               <Plus className="w-4 h-4" />
               Request Feature
-            </button>
+            </Button>
           </div>
           
           <div className="flex items-center justify-between pt-3 border-t border-border mt-1">

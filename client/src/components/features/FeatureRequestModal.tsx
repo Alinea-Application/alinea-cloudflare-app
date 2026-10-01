@@ -8,6 +8,11 @@ interface FeatureRequestModalProps {
   onVoteExisting: (id: string) => void;
 }
 
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+
 export function FeatureRequestModal({ onClose, onSubmit, onVoteExisting }: FeatureRequestModalProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -20,11 +25,11 @@ export function FeatureRequestModal({ onClose, onSubmit, onVoteExisting }: Featu
   ] : [];
 
   return (
-    <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-surface w-full max-w-5xl rounded-2xl shadow-xl border border-border flex flex-col md:flex-row overflow-hidden max-h-[90vh]">
+    <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-5xl p-0 overflow-hidden border-border bg-transparent shadow-xl rounded-2xl flex flex-col md:flex-row max-h-[90vh]">
         
         {/* Left Side: Form */}
-        <div className="flex-1 p-8 flex flex-col border-r border-border overflow-y-auto">
+        <div className="flex-1 p-8 flex flex-col border-r border-border bg-surface overflow-y-auto">
           <div className="flex items-start justify-between mb-8">
             <div>
               <h2 className="text-2xl font-bold text-foreground flex items-center gap-2">
@@ -40,9 +45,7 @@ export function FeatureRequestModal({ onClose, onSubmit, onVoteExisting }: Featu
                 </span>
               </div>
             </div>
-            <button onClick={onClose} className="p-2 hover:bg-surface-highest rounded-full text-secondary-foreground hover:text-foreground">
-              <X className="w-5 h-5" />
-            </button>
+            {/* Shadcn Dialog handles the close button automatically, but we can customize or hide the default if needed, here we just omit our custom X since DialogContent has one */}
           </div>
 
           <div className="flex flex-col gap-6 flex-1">
@@ -50,12 +53,12 @@ export function FeatureRequestModal({ onClose, onSubmit, onVoteExisting }: Featu
               <label className="text-[14px] font-semibold text-foreground">
                 Feature Title <span className="text-accent-danger">*</span>
               </label>
-              <input 
+              <Input 
                 type="text" 
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Automated Slack webhook alerts for sprint updates"
-                className="w-full bg-surface-canvas border border-border rounded-lg px-4 py-3 text-[14px] focus:outline-none focus:border-primary text-foreground"
+                className="w-full bg-surface-canvas text-[14px]"
               />
             </div>
 
@@ -63,11 +66,11 @@ export function FeatureRequestModal({ onClose, onSubmit, onVoteExisting }: Featu
               <label className="text-[14px] font-semibold text-foreground">
                 Use Case / Description <span className="text-accent-danger">*</span>
               </label>
-              <textarea 
+              <Textarea 
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe why you need this and how it helps you..."
-                className="w-full flex-1 min-h-[150px] bg-surface-canvas border border-border rounded-lg px-4 py-3 text-[14px] focus:outline-none focus:border-primary text-foreground resize-none"
+                className="w-full flex-1 min-h-[150px] bg-surface-canvas text-[14px] resize-none"
               />
               <div className="flex justify-between items-center mt-1">
                 <span className="text-[12px] text-primary font-medium flex items-center gap-1">
@@ -81,19 +84,19 @@ export function FeatureRequestModal({ onClose, onSubmit, onVoteExisting }: Featu
           </div>
 
           <div className="flex items-center justify-between mt-8 pt-6 border-t border-border">
-            <button 
+            <Button 
+              variant="ghost" 
               onClick={onClose}
-              className="px-6 py-2.5 rounded-lg font-medium text-[14px] text-secondary-foreground hover:bg-surface-highest transition-colors"
+              className="text-secondary-foreground"
             >
               Cancel
-            </button>
-            <button 
+            </Button>
+            <Button 
               onClick={() => { onSubmit(title, description); onClose(); }}
               disabled={!title || !description}
-              className="px-6 py-2.5 rounded-lg font-medium text-[14px] bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Submit Request
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -128,12 +131,13 @@ export function FeatureRequestModal({ onClose, onSubmit, onVoteExisting }: Featu
                   <span>•</span>
                   <span>Status: {match.status}</span>
                 </div>
-                <button 
+                <Button 
+                  variant="outline"
                   onClick={() => { onVoteExisting(match.id); onClose(); }}
-                  className="w-full py-2 bg-surface-highest hover:bg-primary hover:text-primary-foreground text-foreground rounded-lg text-[13px] font-semibold transition-colors flex items-center justify-center gap-2"
+                  className="w-full text-[13px] flex items-center justify-center gap-2"
                 >
-                  Vote on this instead <span className="bg-primary-container/30 px-1.5 rounded text-[11px]">+5x</span>
-                </button>
+                  Vote on this instead <span className="bg-primary-container/30 text-primary px-1.5 rounded text-[11px]">+5x</span>
+                </Button>
               </div>
             ))}
             {aiMatches.length === 0 && (
@@ -144,7 +148,7 @@ export function FeatureRequestModal({ onClose, onSubmit, onVoteExisting }: Featu
           </div>
         </div>
 
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
