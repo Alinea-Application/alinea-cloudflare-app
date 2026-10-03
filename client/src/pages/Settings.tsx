@@ -4,6 +4,7 @@ import { Button } from '../components/ui/button';
 
 export default function Settings() {
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
+  const [accounts, setAccounts] = useState<{ providerId: string }[]>([]);
 
   useEffect(() => {
     fetch(`${import.meta.env.VITE_API_URL}/api/settings`, { credentials: 'include' })
@@ -14,6 +15,18 @@ export default function Settings() {
           applyTheme(data.theme);
         }
       });
+      
+    // Fetch linked accounts if available on the client
+    if (authClient.listAccounts) {
+      authClient.listAccounts().then((res: any) => {
+        if (res.data) setAccounts(res.data);
+      });
+    } else if (authClient.getSession) {
+      // fallback just in case listAccounts is not exposed
+      authClient.getSession().then((res: any) => {
+        if (res.data?.user?.accounts) setAccounts(res.data.user.accounts);
+      });
+    }
   }, []);
 
   const applyTheme = (t: string) => {
@@ -95,10 +108,11 @@ export default function Settings() {
                 </div>
               </div>
               <Button 
-                variant="outline"
+                variant={accounts.some(a => a.providerId === 'github') ? "secondary" : "outline"}
+                disabled={accounts.some(a => a.providerId === 'github')}
                 onClick={() => authClient.linkSocial({ provider: 'github', callbackURL: window.location.href })}
               >
-                Connect
+                {accounts.some(a => a.providerId === 'github') ? 'Connected' : 'Connect'}
               </Button>
             </div>
 
@@ -111,10 +125,11 @@ export default function Settings() {
                 </div>
               </div>
               <Button 
-                variant="outline"
+                variant={accounts.some(a => a.providerId === 'google') ? "secondary" : "outline"}
+                disabled={accounts.some(a => a.providerId === 'google')}
                 onClick={() => authClient.linkSocial({ provider: 'google', callbackURL: window.location.href })}
               >
-                Connect
+                {accounts.some(a => a.providerId === 'google') ? 'Connected' : 'Connect'}
               </Button>
             </div>
             
