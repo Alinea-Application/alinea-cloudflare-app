@@ -424,7 +424,7 @@ export default function Board() {
                           {/* Column Header */}
                           <div 
                             {...provided.dragHandleProps}
-                            className="p-4 border-b border-border flex items-center justify-between group cursor-grab active:cursor-grabbing bg-surface-subtle"
+                            className="p-4 border-b border-border flex items-center justify-between group cursor-grab active:cursor-grabbing bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset rounded-t-xl"
                           >
                             <div className="flex items-center gap-2">
                               <GripHorizontal className="w-4 h-4 text-secondary-foreground opacity-50 group-hover:opacity-100 transition-opacity" />
@@ -484,7 +484,7 @@ export default function Board() {
                                         <div className="flex items-start gap-2 relative">
                                           <div 
                                             {...provided.dragHandleProps}
-                                            className="mt-0.5 text-secondary-foreground opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
+                                            className="mt-0.5 text-secondary-foreground opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded p-0.5 -ml-0.5"
                                           >
                                             <GripVertical className="w-4 h-4" />
                                           </div>
