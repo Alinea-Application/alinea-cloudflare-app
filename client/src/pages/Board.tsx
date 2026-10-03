@@ -67,6 +67,10 @@ export default function Board() {
   // Inline Quick Add Task State
   const [inlineAddingColumn, setInlineAddingColumn] = useState<string | null>(null);
   const [inlineTaskTitle, setInlineTaskTitle] = useState('');
+  
+  // Inline Quick Add Column State
+  const [isInlineAddingColumn, setIsInlineAddingColumn] = useState(false);
+  const [inlineColumnName, setInlineColumnName] = useState('');
   const [addToColumn, setAddToColumn] = useState('');
   const [newBoardName, setNewBoardName] = useState('');
   const [newColumnName, setNewColumnName] = useState('');
@@ -244,6 +248,30 @@ export default function Board() {
     }
   };
 
+  const handleInlineCreateColumn = async () => {
+    if (!inlineColumnName.trim() || !selectedBoard) {
+      setIsInlineAddingColumn(false);
+      setInlineColumnName('');
+      return;
+    }
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards/${selectedBoard.id}/columns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ name: inlineColumnName.trim() })
+      });
+      if (res.ok) {
+        const col = await res.json();
+        setSelectedBoard({ ...selectedBoard, columns: [...selectedBoard.columns, col] });
+        setInlineColumnName('');
+        // Keep it open to add more!
+      }
+    } catch (e) {
+      toast.error("Failed to create column");
+    }
+  };
+
   const handleDeleteColumn = async (columnId: string) => {
     if (!selectedBoard) return;
     try {
@@ -367,10 +395,6 @@ export default function Board() {
                 {peerCount} online
               </div>
             )}
-            <Button onClick={() => setIsAddColumnOpen(true)} variant="secondary">
-              <Settings2 className="w-4 h-4" />
-              Add Column
-            </Button>
           </div>
         )}
       </div>
@@ -537,6 +561,34 @@ export default function Board() {
                   );
                 })}
                 {provided.placeholder}
+                
+                {/* Inline Quick Add Column */}
+                <div className="w-[320px] shrink-0 h-min">
+                  {isInlineAddingColumn ? (
+                    <div className="bg-surface rounded-xl border border-border p-3 shadow-sm">
+                      <Input
+                        autoFocus
+                        value={inlineColumnName}
+                        onChange={(e) => setInlineColumnName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleInlineCreateColumn();
+                          if (e.key === 'Escape') { setIsInlineAddingColumn(false); setInlineColumnName(''); }
+                        }}
+                        onBlur={() => { if(inlineColumnName) handleInlineCreateColumn(); else setIsInlineAddingColumn(false); }}
+                        placeholder="Column name (press Enter)"
+                        className="h-8 text-[14px] border-none px-1 shadow-none focus-visible:ring-0 bg-transparent font-medium"
+                      />
+                    </div>
+                  ) : (
+                    <button 
+                      onClick={() => setIsInlineAddingColumn(true)}
+                      className="flex items-center gap-2 text-secondary-foreground hover:text-foreground hover:bg-surface-highest transition-colors w-full p-4 rounded-xl border border-dashed border-border text-[14px] font-medium"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Add another list
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </Droppable>
