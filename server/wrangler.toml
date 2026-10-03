@@ -24,3 +24,9 @@ migrations_dir = "drizzle"
 
 [observability]
 enabled = true
+
+[vars]
+GOOGLE_CLIENT_ID = "676664676926-1fmb6h5330c28aopdt2soqhc0j8v3925.apps.googleusercontent.com"
+# GOOGLE_CLIENT_SECRET is directly injected by Cloudflare
+
+
