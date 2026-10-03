@@ -14,7 +14,7 @@ app.use("/api/*", cors({
   },
   credentials: true,
   allowHeaders: ["Content-Type", "Authorization"],
-  allowMethods: ["POST", "GET", "OPTIONS", "PUT", "DELETE"],
+  allowMethods: ["POST", "GET", "OPTIONS", "PUT", "DELETE", "PATCH"],
 }));
 
 app.get("/", (c) => c.text("Hello from the Edge Backend API!"));
