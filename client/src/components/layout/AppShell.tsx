@@ -272,7 +272,7 @@ export function AppShell() {
                 Account
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="cursor-pointer" onClick={() => navigate('/settings/profile')}>
+              <DropdownMenuItem className="cursor-pointer" onClick={() => navigate(`/${currentProject?.slug}/settings/profile`)}>
                 <Settings className="w-4 h-4 mr-2" />
                 Profile Settings
               </DropdownMenuItem>
