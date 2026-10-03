@@ -35,9 +35,24 @@ app.route("/api/projects", projectsRouter);
 
 import { routePartykitRequest } from "partyserver";
 import { YjsDocument } from "y-partyserver";
+import { applyUpdate, encodeStateAsUpdate } from "yjs";
 
 // Our new real-time BoardServer for CRDT state
 export class BoardServer extends YjsDocument<any> {
+  async onLoad() {
+    // Load the document state from the Durable Object's built-in storage
+    const state = await this.ctx.storage.get("yjs_state");
+    if (state instanceof Uint8Array) {
+      applyUpdate(this.document, state);
+    }
+  }
+
+  async onSave() {
+    // Save the document state to the Durable Object's built-in storage
+    const state = encodeStateAsUpdate(this.document);
+    await this.ctx.storage.put("yjs_state", state);
+  }
+
   async onConnect(conn: any, ctx: any) {
     // We can add auth checks here in the future
     return super.onConnect(conn, ctx);
