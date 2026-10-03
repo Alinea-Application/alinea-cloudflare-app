@@ -47,7 +47,12 @@ export class BoardServer extends YjsDocument<any> {
 export default {
   async fetch(request: Request, env: any, ctx: ExecutionContext) {
     // 1. Intercept partyserver WebSocket requests (e.g. /parties/board/:id)
-    const partyRes = await routePartykitRequest(request, env);
+    // Filter out primitive env vars (like strings) to prevent routePartykitRequest from crashing
+    // when checking 'idFromName' in them.
+    const filteredEnv = Object.fromEntries(
+      Object.entries(env).filter(([_, v]) => typeof v === 'object' && v !== null)
+    );
+    const partyRes = await routePartykitRequest(request, filteredEnv);
     if (partyRes) {
       return partyRes;
     }
