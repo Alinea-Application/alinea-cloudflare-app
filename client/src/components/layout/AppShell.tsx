@@ -24,6 +24,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '../ui/dialog';
+import { Input } from '../ui/input';
 
 interface Project {
   id: string;
@@ -39,6 +48,10 @@ export function AppShell() {
   const { currentProject, setCurrentProject } = useProjectStore();
   const [loading, setLoading] = useState(true);
   const [projects, setProjects] = useState<Project[]>([]);
+
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [newWorkspaceName, setNewWorkspaceName] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
 
   const userId = session?.user?.id;
 
@@ -81,6 +94,35 @@ export function AppShell() {
   const handleSwitchProject = (project: Project) => {
     setCurrentProject(project);
     navigate(`/${project.slug}/dashboard`);
+  };
+
+  const handleCreateProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newWorkspaceName) return;
+
+    setIsCreating(true);
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ name: newWorkspaceName })
+      });
+      
+      if (!res.ok) throw new Error('Failed to create project');
+      const project = await res.json();
+      
+      setProjects(prev => [...prev, project]);
+      setCurrentProject(project);
+      setIsCreateOpen(false);
+      setNewWorkspaceName('');
+      navigate(`/${project.slug}/dashboard`);
+    } catch (err) {
+      console.error(err);
+      alert('Failed to create project');
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   if (loading) {
@@ -143,7 +185,7 @@ export function AppShell() {
             ))}
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onClick={() => navigate('/onboarding')}
+              onClick={() => setIsCreateOpen(true)}
               className="cursor-pointer"
             >
               <Plus className="w-4 h-4 mr-2" />
@@ -233,6 +275,39 @@ export function AppShell() {
           </div>
         </div>
       </main>
+
+      {/* Create Workspace Dialog */}
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="bg-surface border-border">
+          <DialogHeader>
+            <DialogTitle>Create Workspace</DialogTitle>
+            <DialogDescription>
+              Create a new workspace for your team or project.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateProject} className="flex flex-col gap-4 py-4">
+            <div className="flex flex-col gap-2">
+              <label className="text-[12px] font-semibold text-foreground">Workspace Name</label>
+              <Input 
+                value={newWorkspaceName} 
+                onChange={(e) => setNewWorkspaceName(e.target.value)} 
+                placeholder="e.g. Acme Corp or Project Phoenix"
+                className="w-full"
+                required
+                autoFocus
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isCreating || !newWorkspaceName.trim()}>
+                {isCreating ? 'Creating...' : 'Create'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

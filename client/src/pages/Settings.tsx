@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react';
 import { authClient } from '../lib/auth-client';
 import { Button } from '../components/ui/button';
+import { useNavigate } from 'react-router-dom';
+import { useProjectStore } from '../store/projectStore';
 
 export default function Settings() {
+  const navigate = useNavigate();
+  const { currentProject, setCurrentProject } = useProjectStore();
+  
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
   const [accounts, setAccounts] = useState<{ providerId: string }[]>([]);
   const [providers, setProviders] = useState<{github?: boolean, google?: boolean}>({});
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     fetch(`${import.meta.env.VITE_API_URL}/api/settings`, { credentials: 'include' })
@@ -58,9 +64,40 @@ export default function Settings() {
     });
   };
 
+  const handleDeleteProject = async () => {
+    if (!currentProject) return;
+    
+    // Quick confirmation dialog
+    if (!window.confirm(`Are you absolutely sure you want to delete ${currentProject.name}? This cannot be undone.`)) {
+      return;
+    }
+
+    setIsDeleting(true);
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/${currentProject.id}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      
+      if (res.ok) {
+        // Clear project and kick them to onboarding so they can select/create another
+        setCurrentProject(null);
+        navigate('/onboarding');
+      } else {
+        const error = await res.json();
+        alert(error.error || 'Failed to delete project');
+      }
+    } catch (e) {
+      console.error(e);
+      alert('An error occurred');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     
-      <div className="max-w-2xl mx-auto flex flex-col gap-8">
+      <div className="max-w-2xl mx-auto flex flex-col gap-8 pb-12">
         <h1 className="text-2xl font-bold text-foreground">Settings</h1>
         
         <div className="flex flex-col gap-4 bg-surface border border-border p-6 rounded-xl shadow-sm">
@@ -156,6 +193,30 @@ export default function Settings() {
             </div>
           </div>
         </div>
+
+        {/* Danger Zone */}
+        {currentProject?.role === 'owner' && (
+          <div className="flex flex-col gap-4 bg-surface border border-destructive/20 p-6 rounded-xl shadow-sm mt-4">
+            <div>
+              <h2 className="text-[16px] font-semibold text-destructive mb-1">Danger Zone</h2>
+              <p className="text-[14px] text-secondary-foreground mb-4">Irreversible and destructive actions.</p>
+            </div>
+            
+            <div className="flex items-center justify-between p-4 border border-destructive/10 rounded-lg bg-destructive/5">
+              <div className="flex flex-col">
+                <span className="font-semibold text-foreground text-[14px]">Delete Workspace</span>
+                <span className="text-secondary-foreground text-xs">Permanently delete this workspace and all of its data. This cannot be undone.</span>
+              </div>
+              <Button 
+                variant="destructive"
+                onClick={handleDeleteProject}
+                disabled={isDeleting}
+              >
+                {isDeleting ? 'Deleting...' : 'Delete Workspace'}
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     
   );

@@ -103,3 +103,26 @@ projectsRouter.post('/join', async (c) => {
 
   return c.json({ id: project.id, name: project.name, slug: project.slug, role: existing ? existing.role : 'member' }, 200);
 });
+
+// Delete a project
+projectsRouter.delete('/:id', async (c) => {
+  const db = drizzle(c.env.DB, { schema });
+  const user = c.get('user');
+  const projectId = c.req.param('id');
+
+  // Verify the user is an owner of this project
+  const membership = await db.select()
+    .from(schema.projectMembers)
+    .where(eq(schema.projectMembers.projectId, projectId))
+    .where(eq(schema.projectMembers.userId, user.id as string))
+    .get();
+
+  if (!membership || membership.role !== 'owner') {
+    return c.json({ error: 'Forbidden: Only owners can delete projects' }, 403);
+  }
+
+  // Delete the project (cascades to members, boards, tasks in D1)
+  await db.delete(schema.projects).where(eq(schema.projects.id, projectId));
+
+  return c.json({ success: true, message: 'Project deleted successfully' }, 200);
+});
