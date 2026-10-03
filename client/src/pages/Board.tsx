@@ -63,6 +63,10 @@ export default function Board() {
   // Forms
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
+
+  // Inline Quick Add Task State
+  const [inlineAddingColumn, setInlineAddingColumn] = useState<string | null>(null);
+  const [inlineTaskTitle, setInlineTaskTitle] = useState('');
   const [addToColumn, setAddToColumn] = useState('');
   const [newBoardName, setNewBoardName] = useState('');
   const [newColumnName, setNewColumnName] = useState('');
@@ -296,6 +300,28 @@ export default function Board() {
     setIsAddTaskOpen(false);
   };
 
+  const handleInlineAdd = () => {
+    if (!inlineTaskTitle.trim() || !inlineAddingColumn || !ydocRef.current) {
+      setInlineAddingColumn(null);
+      setInlineTaskTitle('');
+      return;
+    }
+    const doc = ydocRef.current;
+    const yTasks = doc.getArray<Task>('tasks');
+    const newTask: Task = {
+      id: crypto.randomUUID(),
+      title: inlineTaskTitle.trim(),
+      description: '',
+      columnId: inlineAddingColumn,
+      order: yTasks.length,
+    };
+    doc.transact(() => {
+      yTasks.push([newTask]);
+    });
+    // Keep open to add rapidly
+    setInlineTaskTitle('');
+  };
+
   if (!currentProject) return null;
 
   return (
@@ -344,13 +370,6 @@ export default function Board() {
             <Button onClick={() => setIsAddColumnOpen(true)} variant="secondary">
               <Settings2 className="w-4 h-4" />
               Add Column
-            </Button>
-            <Button onClick={() => { 
-              setAddToColumn(selectedBoard.columns[0]?.id || '');
-              setIsAddTaskOpen(true); 
-            }}>
-              <Plus className="w-4 h-4" />
-              Add Task
             </Button>
           </div>
         )}
@@ -477,6 +496,32 @@ export default function Board() {
                                   </Draggable>
                                 ))}
                                 {provided.placeholder}
+                                
+                                {/* Inline Quick Add Task Skeleton */}
+                                {inlineAddingColumn === column.id ? (
+                                  <div className="p-3 bg-surface-canvas border border-primary/50 ring-1 ring-primary/20 rounded-lg group shadow-sm mt-1">
+                                    <Input
+                                      autoFocus
+                                      value={inlineTaskTitle}
+                                      onChange={(e) => setInlineTaskTitle(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') handleInlineAdd();
+                                        if (e.key === 'Escape') { setInlineAddingColumn(null); setInlineTaskTitle(''); }
+                                      }}
+                                      onBlur={() => { if(inlineTaskTitle) handleInlineAdd(); else setInlineAddingColumn(null); }}
+                                      placeholder="Task title (press Enter)"
+                                      className="h-7 text-[13px] border-none px-1 shadow-none focus-visible:ring-0 bg-transparent font-medium"
+                                    />
+                                  </div>
+                                ) : (
+                                  <button 
+                                    onClick={() => setInlineAddingColumn(column.id)}
+                                    className="mt-1 flex items-center gap-2 text-secondary-foreground hover:text-foreground text-[13px] font-medium p-2 rounded-md hover:bg-surface-highest transition-colors w-full text-left"
+                                  >
+                                    <Plus className="w-4 h-4" />
+                                    Add a card
+                                  </button>
+                                )}
                                 
                                 {columnTasks.length === 0 && !snapshot.isDraggingOver && (
                                   <div className="flex-1 flex items-center justify-center text-[12px] text-secondary-foreground py-8">
