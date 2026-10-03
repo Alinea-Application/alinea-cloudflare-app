@@ -538,13 +538,14 @@ export default function Board() {
                                     />
                                   </div>
                                 ) : (
-                                  <button 
+                                  <Button 
+                                    variant="ghost"
                                     onClick={() => setInlineAddingColumn(column.id)}
-                                    className="mt-1 flex items-center gap-2 text-secondary-foreground hover:text-foreground text-[13px] font-medium p-2 rounded-md hover:bg-surface-highest transition-colors w-full text-left"
+                                    className="mt-1 flex items-center justify-start gap-2 text-secondary-foreground hover:text-foreground text-[13px] font-medium p-2 h-auto hover:bg-surface-highest transition-colors w-full rounded-md"
                                   >
-                                    <Plus className="w-4 h-4" />
+                                    <Plus className="w-4 h-4 shrink-0" />
                                     Add a card
-                                  </button>
+                                  </Button>
                                 )}
                                 
                                 {columnTasks.length === 0 && !snapshot.isDraggingOver && (
@@ -580,13 +581,14 @@ export default function Board() {
                       />
                     </div>
                   ) : (
-                    <button 
+                    <Button 
+                      variant="ghost"
                       onClick={() => setIsInlineAddingColumn(true)}
-                      className="flex items-center gap-2 text-secondary-foreground hover:text-foreground hover:bg-surface-highest transition-colors w-full p-4 rounded-xl border border-dashed border-border text-[14px] font-medium"
+                      className="flex items-center justify-start gap-2 text-secondary-foreground hover:text-foreground hover:bg-surface-highest transition-colors w-full p-4 h-auto rounded-xl border border-dashed border-border text-[14px] font-medium"
                     >
-                      <Plus className="w-4 h-4" />
+                      <Plus className="w-4 h-4 shrink-0" />
                       Add another list
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
