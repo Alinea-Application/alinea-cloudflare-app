@@ -30,4 +30,4 @@ To ensure efficiency and consistency, always follow this workflow when implement
    - Ensure Cloudflare Durable Object migrations use `new_sqlite_classes` for free tier compatibility.
 
 6. **Verify & Build**:
-   - Run type checks (`tsc --noEmit`) and build checks to ensure no regressions.
+   - **CRITICAL PRE-PUSH CHECK**: Before committing and pushing code, you MUST always run `npm run build --workspace client` (or equivalent build scripts) to catch TypeScript errors, unused variables, and build regressions. Do not skip this step, to avoid wasting CI/CD compute and time.

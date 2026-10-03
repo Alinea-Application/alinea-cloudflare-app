@@ -20,7 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu';
-import { Plus, GripVertical, Users, GripHorizontal, Settings2, KanbanSquare, MoreHorizontal, MoreVertical, Trash2 } from 'lucide-react';
+import { Plus, GripVertical, Users, GripHorizontal, KanbanSquare, MoreHorizontal, MoreVertical, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface Task {
