@@ -6,6 +6,7 @@ import Settings from './pages/Settings';
 import Triage from './pages/Triage';
 import { Onboarding } from './pages/Onboarding';
 import { NotFound } from './pages/NotFound';
+import Team from './pages/Team';
 import { authClient } from './lib/auth-client';
 import { AppShell } from './components/layout/AppShell';
 import { useProjectStore } from './store/projectStore';
@@ -24,6 +25,7 @@ function App() {
         <Route path="features" element={<Features />} />
         <Route path="triage" element={<Triage />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="team" element={<Team />} />
         <Route path="boards" element={<Navigate to="features" replace />} />
       </Route>
       

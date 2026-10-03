@@ -81,6 +81,15 @@ export const projectMembers = sqliteTable('project_members', {
   createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),
 });
 
+export const projectInvites = sqliteTable('project_invites', {
+  id: text('id').primaryKey(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  email: text('email').notNull(),
+  role: text('role').default('member').notNull(),
+  invitedBy: text('invited_by').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),
+});
+
 // Workspaces / Boards within a Project
 export const boards = sqliteTable('boards', {
   id: text('id').primaryKey(),

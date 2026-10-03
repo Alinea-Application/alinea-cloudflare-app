@@ -35,11 +35,13 @@ import { featuresRouter } from "./routes/features";
 import { sprintsRouter } from "./routes/sprints";
 import { settingsRouter } from "./routes/settings";
 import { projectsRouter } from "./routes/projects";
+import { teamRouter } from "./routes/team";
 
 app.route("/api/features", featuresRouter);
 app.route("/api/sprints", sprintsRouter);
 app.route("/api/settings", settingsRouter);
 app.route("/api/projects", projectsRouter);
+app.route("/api/projects/team", teamRouter);
 
 import { routePartykitRequest } from "partyserver";
 import { YjsDocument } from "y-partyserver";

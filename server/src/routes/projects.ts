@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { getAuth } from "../auth";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../db/schema";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 
 export const projectsRouter = new Hono<{ Bindings: { DB: D1Database } }>();
 
@@ -12,6 +12,61 @@ projectsRouter.use("*", async (c, next) => {
   if (!session) return c.json({ error: "Unauthorized" }, 401);
   c.set("user", session.user);
   await next();
+});
+
+// Get current user's pending invites
+projectsRouter.get('/invites', async (c) => {
+  const db = drizzle(c.env.DB, { schema });
+  const user = c.get('user');
+
+  const invites = await db.select({
+    id: schema.projectInvites.id,
+    projectId: schema.projectInvites.projectId,
+    projectName: schema.projects.name,
+    role: schema.projectInvites.role,
+    invitedBy: schema.user.name,
+    createdAt: schema.projectInvites.createdAt,
+  }).from(schema.projectInvites)
+    .innerJoin(schema.projects, eq(schema.projectInvites.projectId, schema.projects.id))
+    .innerJoin(schema.user, eq(schema.projectInvites.invitedBy, schema.user.id))
+    .where(eq(schema.projectInvites.email, user.email as string));
+
+  return c.json(invites);
+});
+
+// Accept an invite
+projectsRouter.post('/invites/:inviteId/accept', async (c) => {
+  const db = drizzle(c.env.DB, { schema });
+  const user = c.get('user');
+  const inviteId = c.req.param('inviteId');
+
+  const invite = await db.select().from(schema.projectInvites)
+    .where(and(eq(schema.projectInvites.id, inviteId), eq(schema.projectInvites.email, user.email as string)))
+    .get();
+
+  if (!invite) return c.json({ error: "Invite not found or unauthorized" }, 404);
+
+  // Check if already a member
+  const existing = await db.select().from(schema.projectMembers)
+    .where(and(eq(schema.projectMembers.projectId, invite.projectId), eq(schema.projectMembers.userId, user.id as string)))
+    .get();
+
+  if (!existing) {
+    await db.insert(schema.projectMembers).values({
+      id: crypto.randomUUID(),
+      projectId: invite.projectId,
+      userId: user.id as string,
+      role: invite.role
+    });
+  }
+
+  // Delete invite
+  await db.delete(schema.projectInvites).where(eq(schema.projectInvites.id, inviteId));
+
+  const project = await db.select().from(schema.projects).where(eq(schema.projects.id, invite.projectId)).get();
+  if (!project) return c.json({ error: "Project not found" }, 404);
+
+  return c.json({ success: true, project: { id: project.id, name: project.name, slug: project.slug, role: invite.role } });
 });
 
 // List all projects the user is a member of

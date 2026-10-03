@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { authClient } from '../lib/auth-client';
 import { Button } from '@/components/ui/button';
@@ -6,12 +6,32 @@ import { Input } from '@/components/ui/input';
 import { useProjectStore } from '../store/projectStore';
 import { toast } from 'sonner';
 
+type Invite = {
+  id: string;
+  projectId: string;
+  projectName: string;
+  role: string;
+  invitedBy: string;
+  createdAt: string;
+};
+
 export function Onboarding() {
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
+  const [invites, setInvites] = useState<Invite[]>([]);
   const { setCurrentProject } = useProjectStore();
+
+  useEffect(() => {
+    if (!session) return;
+    fetch(`${import.meta.env.VITE_API_URL}/api/projects/invites`, {
+      credentials: 'include'
+    })
+      .then(res => res.json())
+      .then(data => setInvites(data || []))
+      .catch(console.error);
+  }, [session]);
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,12 +59,52 @@ export function Onboarding() {
     }
   };
 
+  const handleAcceptInvite = async (inviteId: string) => {
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/invites/${inviteId}/accept`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCurrentProject(data.project);
+        toast.success(`Joined ${data.project.name} successfully`);
+        navigate(`/${data.project.slug}/dashboard`);
+      } else {
+        const err = await res.json();
+        toast.error(err.error || 'Failed to accept invite');
+      }
+    } catch (e) {
+      toast.error('Error accepting invite');
+    }
+  };
+
   if (!session) {
     return <div className="p-8 text-center text-foreground">Please log in to continue.</div>;
   }
 
   return (
-    <div className="min-h-screen bg-surface-canvas flex items-center justify-center p-4">
+    <div className="min-h-screen bg-surface-canvas flex flex-col items-center justify-center p-4 gap-6">
+      
+      {invites.length > 0 && (
+        <div className="bg-surface border border-primary/30 p-8 rounded-2xl shadow-[0_0_20px_rgba(78,222,163,0.1)] w-full max-w-md animate-in fade-in slide-in-from-bottom-4">
+          <h2 className="text-xl font-bold text-foreground mb-4">Pending Invitations</h2>
+          <div className="flex flex-col gap-3">
+            {invites.map(invite => (
+              <div key={invite.id} className="flex flex-col gap-3 p-4 border border-border rounded-lg bg-surface-highest">
+                <div>
+                  <div className="font-semibold text-foreground text-[15px]">{invite.projectName}</div>
+                  <div className="text-secondary-foreground text-xs mt-1">Invited by {invite.invitedBy} to join as {invite.role}</div>
+                </div>
+                <Button onClick={() => handleAcceptInvite(invite.id)} className="w-full">
+                  Accept Invitation
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="bg-surface border border-border p-8 rounded-2xl shadow-xl w-full max-w-md">
         <h1 className="text-2xl font-bold text-foreground mb-2">Welcome to Alinea, {session.user.name.split(' ')[0]}!</h1>
         <p className="text-secondary-foreground text-[14px] mb-8">
