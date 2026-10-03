@@ -35,6 +35,8 @@ import {
 import { Input } from '../ui/input';
 import { toast } from 'sonner';
 
+declare const __APP_VERSION__: string;
+
 interface Project {
   id: string;
   name: string;
@@ -266,6 +268,11 @@ export function AppShell() {
             >
               <LogOut className="w-4 h-4" />
             </Button>
+          </div>
+          <div className="px-3 pt-2 pb-1 text-center">
+            <span className="text-[10px] text-secondary-foreground/60 font-mono tracking-wider uppercase select-none">
+              v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'}
+            </span>
           </div>
         </div>
       </aside>
