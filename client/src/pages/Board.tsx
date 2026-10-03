@@ -14,6 +14,12 @@ import {
   DialogDescription,
   DialogFooter,
 } from '../components/ui/dialog';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from '../components/ui/context-menu';
 import { Plus, GripVertical, Users, GripHorizontal, Settings2, KanbanSquare } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -234,6 +240,39 @@ export default function Board() {
     }
   };
 
+  const handleDeleteColumn = async (columnId: string) => {
+    if (!selectedBoard) return;
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards/columns/${columnId}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      if (res.ok) {
+        setSelectedBoard({
+          ...selectedBoard,
+          columns: selectedBoard.columns.filter(c => c.id !== columnId)
+        });
+        toast.success("Column deleted");
+      }
+    } catch (e) {
+      toast.error("Failed to delete column");
+    }
+  };
+
+  const handleDeleteTask = (taskId: string) => {
+    if (!ydocRef.current) return;
+    const doc = ydocRef.current;
+    const yTasks = doc.getArray<Task>('tasks');
+    const taskArray = yTasks.toJSON() as Task[];
+    const index = taskArray.findIndex(t => t.id === taskId);
+    if (index !== -1) {
+      doc.transact(() => {
+        yTasks.delete(index, 1);
+      });
+      toast.success("Task deleted");
+    }
+  };
+
   const handleAddTask = () => {
     if (!newTitle.trim() || !ydocRef.current || !currentProject) return;
 
@@ -340,26 +379,38 @@ export default function Board() {
                           }`}
                         >
                           {/* Column Header */}
-                          <div 
-                            {...provided.dragHandleProps}
-                            className="p-4 border-b border-border flex items-center justify-between group cursor-grab active:cursor-grabbing bg-surface-subtle"
-                          >
-                            <div className="flex items-center gap-2">
-                              <GripHorizontal className="w-4 h-4 text-secondary-foreground opacity-50 group-hover:opacity-100 transition-opacity" />
-                              <h3 className="font-semibold text-[14px] text-foreground">{column.name}</h3>
-                              <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${column.color}`}>
-                                {columnTasks.length}
-                              </span>
-                            </div>
-                            <Button 
-                              variant="ghost" 
-                              size="icon" 
-                              className="h-7 w-7 text-secondary-foreground hover:text-foreground"
-                              onClick={() => { setAddToColumn(column.id); setIsAddTaskOpen(true); }}
-                            >
-                              <Plus className="w-4 h-4" />
-                            </Button>
-                          </div>
+                          <ContextMenu>
+                            <ContextMenuTrigger asChild>
+                              <div 
+                                {...provided.dragHandleProps}
+                                className="p-4 border-b border-border flex items-center justify-between group cursor-grab active:cursor-grabbing bg-surface-subtle"
+                              >
+                                <div className="flex items-center gap-2">
+                                  <GripHorizontal className="w-4 h-4 text-secondary-foreground opacity-50 group-hover:opacity-100 transition-opacity" />
+                                  <h3 className="font-semibold text-[14px] text-foreground">{column.name}</h3>
+                                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${column.color}`}>
+                                    {columnTasks.length}
+                                  </span>
+                                </div>
+                                <Button 
+                                  variant="ghost" 
+                                  size="icon" 
+                                  className="h-7 w-7 text-secondary-foreground hover:text-foreground"
+                                  onClick={() => { setAddToColumn(column.id); setIsAddTaskOpen(true); }}
+                                >
+                                  <Plus className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            </ContextMenuTrigger>
+                            <ContextMenuContent className="w-48">
+                              <ContextMenuItem 
+                                className="text-red-500 focus:bg-red-500/10 focus:text-red-500 cursor-pointer"
+                                onClick={() => handleDeleteColumn(column.id)}
+                              >
+                                Delete Column
+                              </ContextMenuItem>
+                            </ContextMenuContent>
+                          </ContextMenu>
                           
                           {/* Droppable Area for Tasks */}
                           <Droppable droppableId={column.id} type="task">
@@ -374,28 +425,40 @@ export default function Board() {
                                 {columnTasks.map((task, taskIndex) => (
                                   <Draggable key={task.id} draggableId={task.id} index={taskIndex}>
                                     {(provided, snapshot) => (
-                                      <div
-                                        ref={provided.innerRef}
-                                        {...provided.draggableProps}
-                                        className={`p-3 bg-surface-canvas border border-border rounded-lg group transition-shadow ${
-                                          snapshot.isDragging ? 'shadow-lg border-primary ring-2 ring-primary/20' : 'hover:shadow-sm hover:border-ring'
-                                        }`}
-                                      >
-                                        <div className="flex items-start gap-2">
-                                          <div 
-                                            {...provided.dragHandleProps}
-                                            className="mt-0.5 text-secondary-foreground opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
+                                      <ContextMenu>
+                                        <ContextMenuTrigger asChild>
+                                          <div
+                                            ref={provided.innerRef}
+                                            {...provided.draggableProps}
+                                            className={`p-3 bg-surface-canvas border border-border rounded-lg group transition-shadow ${
+                                              snapshot.isDragging ? 'shadow-lg border-primary ring-2 ring-primary/20' : 'hover:shadow-sm hover:border-ring'
+                                            }`}
                                           >
-                                            <GripVertical className="w-4 h-4" />
+                                            <div className="flex items-start gap-2">
+                                              <div 
+                                                {...provided.dragHandleProps}
+                                                className="mt-0.5 text-secondary-foreground opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
+                                              >
+                                                <GripVertical className="w-4 h-4" />
+                                              </div>
+                                              <div className="flex-1 min-w-0">
+                                                <h4 className="font-medium text-[13px] text-foreground mb-0.5 leading-tight">{task.title}</h4>
+                                                {task.description && (
+                                                  <p className="text-[12px] text-secondary-foreground line-clamp-2 leading-relaxed">{task.description}</p>
+                                                )}
+                                              </div>
+                                            </div>
                                           </div>
-                                          <div className="flex-1 min-w-0">
-                                            <h4 className="font-medium text-[13px] text-foreground mb-0.5 leading-tight">{task.title}</h4>
-                                            {task.description && (
-                                              <p className="text-[12px] text-secondary-foreground line-clamp-2 leading-relaxed">{task.description}</p>
-                                            )}
-                                          </div>
-                                        </div>
-                                      </div>
+                                        </ContextMenuTrigger>
+                                        <ContextMenuContent className="w-48">
+                                          <ContextMenuItem 
+                                            className="text-red-500 focus:bg-red-500/10 focus:text-red-500 cursor-pointer"
+                                            onClick={() => handleDeleteTask(task.id)}
+                                          >
+                                            Delete Task
+                                          </ContextMenuItem>
+                                        </ContextMenuContent>
+                                      </ContextMenu>
                                     )}
                                   </Draggable>
                                 ))}
