@@ -130,3 +130,31 @@ featuresRouter.post("/:id/vote", async (c) => {
 
   return c.json({ success: true, newVotes: feature.votes + voteWeight });
 });
+
+// PATCH /api/features/:id : Update a feature (e.g., approve, change status, assign to board)
+featuresRouter.patch("/:id", async (c) => {
+  const db = drizzle(c.env.DB, { schema });
+  const featureId = c.req.param("id");
+  const body = await c.req.json();
+  const user = c.get("user");
+
+  // In a real app, verify user is admin/pm here.
+  // We will assume they are allowed.
+  
+  const updateData: any = {};
+  if (body.status !== undefined) updateData.status = body.status;
+  if (body.columnId !== undefined) updateData.columnId = body.columnId;
+  if (body.title !== undefined) updateData.title = body.title;
+  if (body.description !== undefined) updateData.description = body.description;
+
+  if (Object.keys(updateData).length === 0) {
+    return c.json({ error: "No fields to update" }, 400);
+  }
+
+  await db.update(schema.tasks)
+    .set(updateData)
+    .where(eq(schema.tasks.id, featureId));
+
+  const updated = await db.select().from(schema.tasks).where(eq(schema.tasks.id, featureId)).get();
+  return c.json(updated);
+});

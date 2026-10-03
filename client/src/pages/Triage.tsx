@@ -1,10 +1,250 @@
+import { useEffect, useState } from 'react';
+import { useProjectStore } from '../store/projectStore';
+import { Button } from '../components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '../components/ui/dialog';
+import { ThumbsUp, ArrowRight, Check } from 'lucide-react';
+import { toast } from 'sonner';
+import * as Y from 'yjs';
+import YPartyKitProvider from 'y-partyserver/provider';
+
+interface Feature {
+  id: string;
+  title: string;
+  description: string;
+  status: string;
+  votes: number;
+}
+
+interface Column {
+  id: string;
+  name: string;
+}
+
+interface BoardType {
+  id: string;
+  name: string;
+  columns: Column[];
+}
+
 export default function Triage() {
+  const { currentProject } = useProjectStore();
+  const projectId = currentProject?.id;
+  
+  const [features, setFeatures] = useState<Feature[]>([]);
+  const [boards, setBoards] = useState<BoardType[]>([]);
+  
+  const [isApproveOpen, setIsApproveOpen] = useState(false);
+  const [selectedFeature, setSelectedFeature] = useState<Feature | null>(null);
+  
+  const [selectedBoardId, setSelectedBoardId] = useState<string>('');
+  const [selectedColumnId, setSelectedColumnId] = useState<string>('');
+  const [isPushing, setIsPushing] = useState(false);
+
+  useEffect(() => {
+    if (projectId) {
+      fetchFeatures();
+      fetchBoards();
+    }
+  }, [projectId]);
+
+  const fetchFeatures = async () => {
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/features?projectId=${projectId}`, { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        // Only show features in the "Trending" status (the Inbox)
+        setFeatures(data.filter((f: Feature) => f.status === 'Trending'));
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const fetchBoards = async () => {
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards?projectId=${projectId}`, { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        setBoards(data);
+        if (data.length > 0) {
+          setSelectedBoardId(data[0].id);
+          if (data[0].columns.length > 0) setSelectedColumnId(data[0].columns[0].id);
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleApproveClick = (feature: Feature) => {
+    setSelectedFeature(feature);
+    setIsApproveOpen(true);
+  };
+
+  const handlePushToBoard = async () => {
+    if (!selectedFeature || !selectedBoardId || !selectedColumnId) return;
+    setIsPushing(true);
+
+    try {
+      // 1. Update DB to set status to 'Planned' and assign columnId
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/features/${selectedFeature.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ status: 'Planned', columnId: selectedColumnId })
+      });
+
+      if (!res.ok) throw new Error("Failed to update feature");
+
+      // 2. Connect to the board's Yjs room and push the task
+      const doc = new Y.Doc();
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8787';
+      const wsHost = apiUrl.replace(/^https?:\/\//, '');
+
+      const provider = new YPartyKitProvider(
+        wsHost,
+        `board-${selectedBoardId}`,
+        doc,
+        { party: 'boardserver' }
+      );
+
+      // Wait a tiny bit for the connection to establish and sync
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      const yTasks = doc.getArray<any>('tasks');
+      
+      doc.transact(() => {
+        yTasks.push([{
+          id: selectedFeature.id,
+          title: selectedFeature.title,
+          description: selectedFeature.description,
+          columnId: selectedColumnId,
+          order: yTasks.length, // Put at bottom
+        }]);
+      });
+
+      // Cleanup provider
+      provider.destroy();
+      doc.destroy();
+
+      toast.success("Feature pushed to board!");
+      setIsApproveOpen(false);
+      setFeatures(prev => prev.filter(f => f.id !== selectedFeature.id));
+      
+    } catch (e) {
+      console.error(e);
+      toast.error("An error occurred while pushing the feature");
+    } finally {
+      setIsPushing(false);
+    }
+  };
+
+  if (!currentProject) return null;
+
+  const selectedBoard = boards.find(b => b.id === selectedBoardId);
+
   return (
-    <div className="flex flex-col h-full items-center justify-center text-center">
-      <h1 className="text-2xl font-bold text-foreground">Inbox / Triage</h1>
-      <p className="text-secondary-foreground mt-2">
-        Incoming feature requests will appear here for PM review.
-      </p>
+    <div className="flex flex-col h-full max-w-5xl mx-auto py-8">
+      <div className="mb-8">
+        <h1 className="text-2xl font-bold text-foreground">Triage Inbox</h1>
+        <p className="text-secondary-foreground mt-1">
+          Review incoming feature requests from the community and push them to the backlog.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-4">
+        {features.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20 bg-surface border border-dashed border-border rounded-xl">
+            <Check className="w-12 h-12 text-emerald-500 mb-4 opacity-50" />
+            <h2 className="text-lg font-medium text-foreground">Inbox Zero</h2>
+            <p className="text-secondary-foreground text-[14px]">There are no new feature requests to review.</p>
+          </div>
+        ) : (
+          features.map(feature => (
+            <div key={feature.id} className="p-6 bg-surface border border-border rounded-xl flex items-start justify-between hover:shadow-sm transition-shadow">
+              <div className="flex-1 pr-8">
+                <h3 className="font-semibold text-lg text-foreground flex items-center gap-2">
+                  {feature.title}
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-primary-container text-primary flex items-center gap-1">
+                    <ThumbsUp className="w-3 h-3" /> {feature.votes}
+                  </span>
+                </h3>
+                {feature.description && (
+                  <p className="text-secondary-foreground mt-2 text-[14px] leading-relaxed">
+                    {feature.description}
+                  </p>
+                )}
+              </div>
+              <Button 
+                onClick={() => handleApproveClick(feature)}
+                className="shrink-0 group"
+              >
+                Approve <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
+              </Button>
+            </div>
+          ))
+        )}
+      </div>
+
+      <Dialog open={isApproveOpen} onOpenChange={setIsApproveOpen}>
+        <DialogContent className="bg-surface border-border">
+          <DialogHeader>
+            <DialogTitle>Approve Feature</DialogTitle>
+            <DialogDescription>
+              Select a board and column to push this feature into your active workflow.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="flex flex-col gap-4 py-4">
+            <div className="flex flex-col gap-2">
+              <label className="text-[12px] font-semibold text-foreground">Target Board</label>
+              <select 
+                value={selectedBoardId} 
+                onChange={(e) => {
+                  setSelectedBoardId(e.target.value);
+                  const b = boards.find(b => b.id === e.target.value);
+                  if (b && b.columns.length > 0) setSelectedColumnId(b.columns[0].id);
+                }}
+                className="bg-surface border border-border rounded-md px-3 py-2 text-[14px] text-foreground focus:outline-none focus:border-primary"
+              >
+                {boards.map(b => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+            
+            {selectedBoard && (
+              <div className="flex flex-col gap-2">
+                <label className="text-[12px] font-semibold text-foreground">Target Column</label>
+                <select 
+                  value={selectedColumnId} 
+                  onChange={(e) => setSelectedColumnId(e.target.value)}
+                  className="bg-surface border border-border rounded-md px-3 py-2 text-[14px] text-foreground focus:outline-none focus:border-primary"
+                >
+                  {selectedBoard.columns.map(c => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsApproveOpen(false)}>Cancel</Button>
+            <Button onClick={handlePushToBoard} disabled={isPushing || !selectedBoardId || !selectedColumnId}>
+              {isPushing ? 'Pushing...' : 'Push to Board'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
     </div>
   );
 }
