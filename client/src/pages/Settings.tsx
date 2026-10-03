@@ -9,7 +9,9 @@ export default function Settings() {
   const navigate = useNavigate();
   const { currentProject, setCurrentProject } = useProjectStore();
   
-  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
+  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>(() => {
+    return (localStorage.getItem('theme') as 'light' | 'dark' | 'system') || 'system';
+  });
   const [accounts, setAccounts] = useState<{ id: string, providerId: string }[]>([]);
   const [providers, setProviders] = useState<{github?: boolean, google?: boolean}>({});
   const [isDeleting, setIsDeleting] = useState(false);
@@ -36,6 +38,7 @@ export default function Settings() {
         if (data.theme) {
           setTheme(data.theme);
           applyTheme(data.theme);
+          localStorage.setItem('theme', data.theme);
         }
       });
       
@@ -61,6 +64,11 @@ export default function Settings() {
   const handleThemeChange = async (newTheme: 'light' | 'dark' | 'system') => {
     setTheme(newTheme);
     applyTheme(newTheme);
+    if (newTheme === 'system') {
+      localStorage.removeItem('theme');
+    } else {
+      localStorage.setItem('theme', newTheme);
+    }
     
     await fetch(`${import.meta.env.VITE_API_URL}/api/settings`, {
       method: 'POST',
