@@ -15,12 +15,12 @@ import {
   DialogFooter,
 } from '../components/ui/dialog';
 import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from '../components/ui/context-menu';
-import { Plus, GripVertical, Users, GripHorizontal, Settings2, KanbanSquare } from 'lucide-react';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
+import { Plus, GripVertical, Users, GripHorizontal, Settings2, KanbanSquare, MoreHorizontal, MoreVertical, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface Task {
@@ -379,38 +379,44 @@ export default function Board() {
                           }`}
                         >
                           {/* Column Header */}
-                          <ContextMenu>
-                            <ContextMenuTrigger asChild>
-                              <div 
-                                {...provided.dragHandleProps}
-                                className="p-4 border-b border-border flex items-center justify-between group cursor-grab active:cursor-grabbing bg-surface-subtle"
+                          <div 
+                            {...provided.dragHandleProps}
+                            className="p-4 border-b border-border flex items-center justify-between group cursor-grab active:cursor-grabbing bg-surface-subtle"
+                          >
+                            <div className="flex items-center gap-2">
+                              <GripHorizontal className="w-4 h-4 text-secondary-foreground opacity-50 group-hover:opacity-100 transition-opacity" />
+                              <h3 className="font-semibold text-[14px] text-foreground">{column.name}</h3>
+                              <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${column.color}`}>
+                                {columnTasks.length}
+                              </span>
+                            </div>
+                            <div className="flex items-center">
+                              <Button 
+                                variant="ghost" 
+                                size="icon" 
+                                className="h-7 w-7 text-secondary-foreground hover:text-foreground"
+                                onClick={() => { setAddToColumn(column.id); setIsAddTaskOpen(true); }}
                               >
-                                <div className="flex items-center gap-2">
-                                  <GripHorizontal className="w-4 h-4 text-secondary-foreground opacity-50 group-hover:opacity-100 transition-opacity" />
-                                  <h3 className="font-semibold text-[14px] text-foreground">{column.name}</h3>
-                                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${column.color}`}>
-                                    {columnTasks.length}
-                                  </span>
-                                </div>
-                                <Button 
-                                  variant="ghost" 
-                                  size="icon" 
-                                  className="h-7 w-7 text-secondary-foreground hover:text-foreground"
-                                  onClick={() => { setAddToColumn(column.id); setIsAddTaskOpen(true); }}
-                                >
-                                  <Plus className="w-4 h-4" />
-                                </Button>
-                              </div>
-                            </ContextMenuTrigger>
-                            <ContextMenuContent className="w-48">
-                              <ContextMenuItem 
-                                className="text-red-500 focus:bg-red-500/10 focus:text-red-500 cursor-pointer"
-                                onClick={() => handleDeleteColumn(column.id)}
-                              >
-                                Delete Column
-                              </ContextMenuItem>
-                            </ContextMenuContent>
-                          </ContextMenu>
+                                <Plus className="w-4 h-4" />
+                              </Button>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="h-7 w-7 text-secondary-foreground hover:text-foreground">
+                                    <MoreHorizontal className="w-4 h-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-40">
+                                  <DropdownMenuItem 
+                                    className="text-destructive focus:text-destructive cursor-pointer"
+                                    onClick={() => handleDeleteColumn(column.id)}
+                                  >
+                                    <Trash2 className="w-4 h-4 mr-2" />
+                                    Delete Column
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+                          </div>
                           
                           {/* Droppable Area for Tasks */}
                           <Droppable droppableId={column.id} type="task">
@@ -425,40 +431,48 @@ export default function Board() {
                                 {columnTasks.map((task, taskIndex) => (
                                   <Draggable key={task.id} draggableId={task.id} index={taskIndex}>
                                     {(provided, snapshot) => (
-                                      <ContextMenu>
-                                        <ContextMenuTrigger asChild>
-                                          <div
-                                            ref={provided.innerRef}
-                                            {...provided.draggableProps}
-                                            className={`p-3 bg-surface-canvas border border-border rounded-lg group transition-shadow ${
-                                              snapshot.isDragging ? 'shadow-lg border-primary ring-2 ring-primary/20' : 'hover:shadow-sm hover:border-ring'
-                                            }`}
+                                      <div
+                                        ref={provided.innerRef}
+                                        {...provided.draggableProps}
+                                        className={`p-3 bg-surface-canvas border border-border rounded-lg group transition-shadow ${
+                                          snapshot.isDragging ? 'shadow-lg border-primary ring-2 ring-primary/20' : 'hover:shadow-sm hover:border-ring'
+                                        }`}
+                                      >
+                                        <div className="flex items-start gap-2 relative">
+                                          <div 
+                                            {...provided.dragHandleProps}
+                                            className="mt-0.5 text-secondary-foreground opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
                                           >
-                                            <div className="flex items-start gap-2">
-                                              <div 
-                                                {...provided.dragHandleProps}
-                                                className="mt-0.5 text-secondary-foreground opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
-                                              >
-                                                <GripVertical className="w-4 h-4" />
-                                              </div>
-                                              <div className="flex-1 min-w-0">
-                                                <h4 className="font-medium text-[13px] text-foreground mb-0.5 leading-tight">{task.title}</h4>
-                                                {task.description && (
-                                                  <p className="text-[12px] text-secondary-foreground line-clamp-2 leading-relaxed">{task.description}</p>
-                                                )}
-                                              </div>
-                                            </div>
+                                            <GripVertical className="w-4 h-4" />
                                           </div>
-                                        </ContextMenuTrigger>
-                                        <ContextMenuContent className="w-48">
-                                          <ContextMenuItem 
-                                            className="text-red-500 focus:bg-red-500/10 focus:text-red-500 cursor-pointer"
-                                            onClick={() => handleDeleteTask(task.id)}
-                                          >
-                                            Delete Task
-                                          </ContextMenuItem>
-                                        </ContextMenuContent>
-                                      </ContextMenu>
+                                          <div className="flex-1 min-w-0 pr-6">
+                                            <h4 className="font-medium text-[13px] text-foreground mb-0.5 leading-tight">{task.title}</h4>
+                                            {task.description && (
+                                              <p className="text-[12px] text-secondary-foreground line-clamp-2 leading-relaxed">{task.description}</p>
+                                            )}
+                                          </div>
+                                          
+                                          {/* Task Dropdown Menu */}
+                                          <div className="absolute top-0 right-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <DropdownMenu>
+                                              <DropdownMenuTrigger asChild>
+                                                <Button variant="ghost" size="icon" className="h-6 w-6 text-secondary-foreground hover:text-foreground hover:bg-surface-highest">
+                                                  <MoreVertical className="w-3.5 h-3.5" />
+                                                </Button>
+                                              </DropdownMenuTrigger>
+                                              <DropdownMenuContent align="end" className="w-40">
+                                                <DropdownMenuItem 
+                                                  className="text-destructive focus:text-destructive cursor-pointer"
+                                                  onClick={() => handleDeleteTask(task.id)}
+                                                >
+                                                  <Trash2 className="w-4 h-4 mr-2" />
+                                                  Delete Task
+                                                </DropdownMenuItem>
+                                              </DropdownMenuContent>
+                                            </DropdownMenu>
+                                          </div>
+                                        </div>
+                                      </div>
                                     )}
                                   </Draggable>
                                 ))}

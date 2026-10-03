@@ -56,8 +56,6 @@ export function AppShell() {
   const [newWorkspaceName, setNewWorkspaceName] = useState('');
   const [isCreating, setIsCreating] = useState(false);
 
-  const userId = session?.user?.id;
-
   useEffect(() => {
     // Check for implicit OAuth linking
     const intent = sessionStorage.getItem('oauth_intent_provider');
@@ -86,7 +84,11 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (!userId) return;
+    if (session === undefined) return; // Still loading session
+    if (!session) {
+      navigate('/login');
+      return;
+    }
     
     fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
       headers: { 'Content-Type': 'application/json' },
@@ -113,7 +115,7 @@ export function AppShell() {
       console.error(err);
       setLoading(false);
     });
-  }, [userId, slug, navigate, setCurrentProject]);
+  }, [session, slug, navigate, setCurrentProject]);
 
   const handleSignOut = async () => {
     await authClient.signOut();
@@ -166,7 +168,7 @@ export function AppShell() {
     { name: 'Triage', icon: Inbox, path: `/${currentProject?.slug}/triage` },
     { name: 'Board', icon: KanbanSquare, path: `/${currentProject?.slug}/board` },
     { name: 'Team', icon: Users, path: `/${currentProject?.slug}/team` },
-    { name: 'Settings', icon: Settings, path: `/${currentProject?.slug}/settings` },
+    { name: 'Project Settings', icon: Settings, path: `/${currentProject?.slug}/settings` },
   ];
 
   return (
@@ -248,28 +250,38 @@ export function AppShell() {
 
         {/* User Footer */}
         <div className="p-4 border-t border-border">
-          <div className="flex items-center gap-3 px-3 py-2">
-            <div className="w-8 h-8 rounded-full bg-surface-highest border border-border flex items-center justify-center text-[12px] font-bold text-foreground">
-              {session?.user?.name?.charAt(0).toUpperCase() || 'U'}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-[14px] font-medium text-foreground truncate">
-                {session?.user?.name || 'User'}
-              </p>
-              <p className="text-[12px] text-secondary-foreground truncate">
-                {session?.user?.email || 'user@example.com'}
-              </p>
-            </div>
-            <Button 
-              variant="ghost"
-              size="icon"
-              onClick={handleSignOut}
-              className="text-secondary-foreground hover:text-destructive hover:bg-surface-highest"
-              title="Sign Out"
-            >
-              <LogOut className="w-4 h-4" />
-            </Button>
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex items-center gap-3 px-3 py-2 w-full text-left rounded-md hover:bg-surface-highest transition-colors cursor-pointer focus:outline-none">
+                <div className="w-8 h-8 rounded-full bg-surface-highest border border-border flex items-center justify-center text-[12px] font-bold text-foreground">
+                  {session?.user?.name?.charAt(0).toUpperCase() || 'U'}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[14px] font-medium text-foreground truncate">
+                    {session?.user?.name || 'User'}
+                  </p>
+                  <p className="text-[12px] text-secondary-foreground truncate">
+                    {session?.user?.email || 'user@example.com'}
+                  </p>
+                </div>
+                <ChevronDown className="w-4 h-4 text-secondary-foreground" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-[240px]">
+              <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-secondary-foreground font-semibold">
+                Account
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="cursor-pointer" onClick={() => navigate('/settings/profile')}>
+                <Settings className="w-4 h-4 mr-2" />
+                Profile Settings
+              </DropdownMenuItem>
+              <DropdownMenuItem className="cursor-pointer text-destructive focus:text-destructive" onClick={handleSignOut}>
+                <LogOut className="w-4 h-4 mr-2" />
+                Sign Out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <div className="px-3 pt-2 pb-1 text-center">
             <span className="text-[10px] text-secondary-foreground/60 font-mono tracking-wider uppercase select-none">
               v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'}
