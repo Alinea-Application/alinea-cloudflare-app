@@ -26,7 +26,7 @@ jobs:
       - name: Build frontend
         run: npm run build --workspace client
         env:
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_API_URL: "https://api.alinea.pataljunior.com"
 
       - name: Create Cloudflare Pages Project (if missing)
         uses: cloudflare/wrangler-action@v3

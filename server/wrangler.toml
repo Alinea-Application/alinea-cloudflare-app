@@ -26,8 +26,7 @@ migrations_dir = "drizzle"
 enabled = true
 
 [vars]
-BETTER_AUTH_URL = "https://api.alinea.pataljunior.com"
-TRUSTED_ORIGINS = "https://alinea-cloudflare-app-client.pages.dev,https://alinea.pataljunior.com"
 GOOGLE_CLIENT_ID = "676664676926-1fmb6h5330c28aopdt2soqhc0j8v3925.apps.googleusercontent.com"
 # GOOGLE_CLIENT_SECRET is directly injected by Cloudflare
-# BETTER_AUTH_SECRET is directly injected by Cloudflare
+
+

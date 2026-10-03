@@ -5,9 +5,7 @@ import * as schema from "./db/schema";
 
 export function getAuth(env: { 
   DB: D1Database; 
-  BETTER_AUTH_SECRET: string;
-  BETTER_AUTH_URL: string;
-  TRUSTED_ORIGINS: string;
+  BETTER_AUTH_URL?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   GOOGLE_CLIENT_ID?: string;
@@ -16,8 +14,9 @@ export function getAuth(env: {
   const db = drizzle(env.DB, { schema });
   
   return betterAuth({
-    secret: env.BETTER_AUTH_SECRET,
-    baseURL: env.BETTER_AUTH_URL,
+    // In production, this should ideally come from env vars
+    secret: "super-secret-key-for-mvp-alinea-app-2024",
+    baseURL: env.BETTER_AUTH_URL || "https://api.alinea.pataljunior.com",
     database: drizzleAdapter(db, {
       provider: "sqlite",
     }),
@@ -45,7 +44,8 @@ export function getAuth(env: {
     },
     trustedOrigins: [
       "http://localhost:5173",
-      ...env.TRUSTED_ORIGINS.split(",").map(o => o.trim()).filter(Boolean)
+      "https://alinea-cloudflare-app-client.pages.dev",
+      "https://alinea.pataljunior.com"
     ],
     advanced: {
       defaultCookieAttributes: {
