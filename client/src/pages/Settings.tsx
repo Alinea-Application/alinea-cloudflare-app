@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { authClient } from '../lib/auth-client';
 import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
 import { useNavigate } from 'react-router-dom';
 import { useProjectStore } from '../store/projectStore';
 import { toast } from 'sonner';
@@ -282,12 +283,12 @@ export default function Settings() {
             </div>
             
             <form onSubmit={handleSetPassword} className="flex gap-3 max-w-sm">
-              <input 
+              <Input 
                 type="password" 
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="New password (min. 8 chars)"
-                className="flex-1 bg-surface-highest border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:border-ring transition-colors text-[14px]"
+                className="flex-1"
                 required
                 minLength={8}
               />

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { authClient } from '../lib/auth-client';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
 import { toast } from 'sonner';
 
 export function Login() {
@@ -69,32 +70,29 @@ export function Login() {
           {isSignUp && (
             <div>
               <label className="block text-[12px] font-medium text-secondary-foreground mb-1 tracking-[0.01em]">Name</label>
-              <input
+              <Input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full bg-surface-highest border border-border rounded-md px-4 py-3 text-foreground focus:outline-none focus:border-ring transition-colors text-[14px]"
                 required
               />
             </div>
           )}
           <div>
             <label className="block text-[12px] font-medium text-secondary-foreground mb-1 tracking-[0.01em]">Email</label>
-            <input
+            <Input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-surface-highest border border-border rounded-md px-4 py-3 text-foreground focus:outline-none focus:border-ring transition-colors text-[14px]"
               required
             />
           </div>
           <div>
             <label className="block text-[12px] font-medium text-secondary-foreground mb-1 tracking-[0.01em]">Password</label>
-            <input
+            <Input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-surface-highest border border-border rounded-md px-4 py-3 text-foreground focus:outline-none focus:border-ring transition-colors text-[14px]"
               required
             />
           </div>

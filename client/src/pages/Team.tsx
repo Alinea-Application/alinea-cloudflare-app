@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { authClient } from '../lib/auth-client';
 import { useProjectStore } from '../store/projectStore';
 import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { toast } from 'sonner';
 
 type Member = {
@@ -168,22 +170,23 @@ export default function Team() {
           </div>
           
           <form onSubmit={handleInvite} className="flex flex-wrap gap-3 items-center">
-            <input 
+            <Input 
               type="email" 
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
               placeholder="Email address"
-              className="flex-1 min-w-[200px] bg-surface-highest border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors text-[14px]"
+              className="flex-1 min-w-[200px]"
               required
             />
-            <select 
-              value={inviteRole}
-              onChange={(e) => setInviteRole(e.target.value)}
-              className="bg-surface-highest border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:border-primary transition-colors text-[14px]"
-            >
-              <option value="member">Member</option>
-              <option value="admin">Admin</option>
-            </select>
+            <Select value={inviteRole} onValueChange={setInviteRole}>
+              <SelectTrigger className="w-[130px]">
+                <SelectValue placeholder="Role" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="member">Member</SelectItem>
+                <SelectItem value="admin">Admin</SelectItem>
+              </SelectContent>
+            </Select>
             <Button type="submit" disabled={isInviting}>
               {isInviting ? 'Sending...' : 'Send Invite'}
             </Button>
@@ -230,15 +233,16 @@ export default function Team() {
               
               <div className="flex items-center gap-3">
                 {isCurrentUserOwnerOrAdmin && member.role !== 'owner' ? (
-                  <select 
-                    value={member.role}
-                    onChange={(e) => handleChangeRole(member.userId, e.target.value)}
-                    className="bg-surface border border-border rounded-md px-3 py-1.5 text-foreground focus:outline-none focus:border-primary text-xs cursor-pointer"
-                  >
-                    <option value="member">Member</option>
-                    <option value="admin">Admin</option>
-                    <option value="owner">Owner</option>
-                  </select>
+                  <Select value={member.role} onValueChange={(val) => handleChangeRole(member.userId, val)}>
+                    <SelectTrigger className="w-[120px] h-8 text-xs">
+                      <SelectValue placeholder="Role" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="member">Member</SelectItem>
+                      <SelectItem value="admin">Admin</SelectItem>
+                      <SelectItem value="owner">Owner</SelectItem>
+                    </SelectContent>
+                  </Select>
                 ) : (
                   <span className="px-3 py-1 rounded-full bg-surface-highest border border-border text-xs font-medium text-secondary-foreground capitalize">
                     {member.role}

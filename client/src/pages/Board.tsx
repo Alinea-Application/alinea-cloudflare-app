@@ -20,6 +20,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import { Textarea } from '../components/ui/textarea';
 import { Plus, GripVertical, Users, GripHorizontal, KanbanSquare, MoreHorizontal, MoreVertical, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -360,15 +362,19 @@ export default function Board() {
           <div className="flex items-center gap-3">
             <h1 className="text-[24px] font-bold tracking-[-0.02em] text-foreground">Active Sprint</h1>
             {boards.length > 0 && (
-              <select 
+              <Select 
                 value={selectedBoard?.id || ''} 
-                onChange={(e) => setSelectedBoard(boards.find(b => b.id === e.target.value) || null)}
-                className="bg-surface border border-border rounded-md px-3 py-1.5 text-[14px] text-foreground focus:outline-none focus:border-primary font-medium cursor-pointer"
+                onValueChange={(val) => setSelectedBoard(boards.find(b => b.id === val) || null)}
               >
-                {boards.map(b => (
-                  <option key={b.id} value={b.id}>{b.name}</option>
-                ))}
-              </select>
+                <SelectTrigger className="w-[180px] h-8 text-[14px]">
+                  <SelectValue placeholder="Select board" />
+                </SelectTrigger>
+                <SelectContent>
+                  {boards.map(b => (
+                    <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
             <Button variant="outline" size="sm" onClick={() => setIsAddBoardOpen(true)} className="h-8 text-xs">
               <Plus className="w-3 h-3 mr-1" /> New Board
@@ -625,12 +631,12 @@ export default function Board() {
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-[12px] font-semibold text-secondary-foreground tracking-[0.01em]">Description (optional)</label>
-              <textarea
+              <Textarea
                 value={newDescription}
                 onChange={(e) => setNewDescription(e.target.value)}
                 placeholder="Describe what this task involves..."
                 rows={3}
-                className="w-full bg-surface-highest border border-border rounded-md px-4 py-3 text-foreground focus:outline-none focus:border-ring transition-colors text-[14px] resize-none"
+                className="resize-none"
               />
             </div>
           </div>

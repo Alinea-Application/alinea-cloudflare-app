@@ -10,6 +10,7 @@ import {
   DialogFooter,
 } from '../components/ui/dialog';
 import { ThumbsUp, ArrowRight, Check } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { toast } from 'sonner';
 import * as Y from 'yjs';
 import YPartyKitProvider from 'y-partyserver/provider';
@@ -205,33 +206,41 @@ export default function Triage() {
           <div className="flex flex-col gap-4 py-4">
             <div className="flex flex-col gap-2">
               <label className="text-[12px] font-semibold text-foreground">Target Board</label>
-              <select 
+              <Select 
                 value={selectedBoardId} 
-                onChange={(e) => {
-                  setSelectedBoardId(e.target.value);
-                  const b = boards.find(b => b.id === e.target.value);
+                onValueChange={(val) => {
+                  setSelectedBoardId(val);
+                  const b = boards.find(b => b.id === val);
                   if (b && b.columns.length > 0) setSelectedColumnId(b.columns[0].id);
                 }}
-                className="bg-surface border border-border rounded-md px-3 py-2 text-[14px] text-foreground focus:outline-none focus:border-primary"
               >
-                {boards.map(b => (
-                  <option key={b.id} value={b.id}>{b.name}</option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full h-10">
+                  <SelectValue placeholder="Select board" />
+                </SelectTrigger>
+                <SelectContent>
+                  {boards.map(b => (
+                    <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             
             {selectedBoard && (
               <div className="flex flex-col gap-2">
                 <label className="text-[12px] font-semibold text-foreground">Target Column</label>
-                <select 
+                <Select 
                   value={selectedColumnId} 
-                  onChange={(e) => setSelectedColumnId(e.target.value)}
-                  className="bg-surface border border-border rounded-md px-3 py-2 text-[14px] text-foreground focus:outline-none focus:border-primary"
+                  onValueChange={setSelectedColumnId}
                 >
-                  {selectedBoard.columns.map(c => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
+                  <SelectTrigger className="w-full h-10">
+                    <SelectValue placeholder="Select column" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {selectedBoard.columns.map(c => (
+                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             )}
           </div>

@@ -179,18 +179,18 @@ export function AppShell() {
         {/* Project Switcher (Radix DropdownMenu) */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="h-[64px] border-b border-border flex items-center justify-between px-6 cursor-pointer hover:bg-surface-highest transition-colors w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+            <Button variant="ghost" className="h-[64px] border-b border-border flex items-center justify-between px-6 cursor-pointer hover:bg-surface-highest transition-colors w-full text-left rounded-none">
               <div className="flex items-center">
                 <div className="w-8 h-8 rounded bg-primary flex items-center justify-center mr-3 shadow-[0_0_12px_rgba(78,222,163,0.3)]">
                   <KanbanSquare className="w-5 h-5 text-primary-foreground" />
                 </div>
-                <div className="flex flex-col">
+                <div className="flex flex-col items-start">
                   <span className="font-bold text-[14px] text-foreground tracking-tight leading-tight">{currentProject?.name}</span>
                   <span className="text-[11px] text-secondary-foreground font-medium capitalize">{currentProject?.role}</span>
                 </div>
               </div>
               <ChevronDown className="w-4 h-4 text-secondary-foreground" />
-            </button>
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-[240px]">
             <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-secondary-foreground font-semibold">
@@ -252,20 +252,20 @@ export function AppShell() {
         <div className="p-4 border-t border-border">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-3 px-3 py-2 w-full text-left rounded-md hover:bg-surface-highest transition-colors cursor-pointer focus:outline-none">
-                <div className="w-8 h-8 rounded-full bg-surface-highest border border-border flex items-center justify-center text-[12px] font-bold text-foreground">
+              <Button variant="ghost" className="flex justify-start items-center gap-3 px-3 py-2 w-full text-left rounded-md hover:bg-surface-highest transition-colors cursor-pointer h-auto">
+                <div className="w-8 h-8 rounded-full bg-surface-highest border border-border flex shrink-0 items-center justify-center text-[12px] font-bold text-foreground">
                   {session?.user?.name?.charAt(0).toUpperCase() || 'U'}
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[14px] font-medium text-foreground truncate">
+                <div className="flex-1 min-w-0 flex flex-col items-start">
+                  <p className="text-[14px] font-medium text-foreground truncate w-full text-left">
                     {session?.user?.name || 'User'}
                   </p>
-                  <p className="text-[12px] text-secondary-foreground truncate">
+                  <p className="text-[12px] text-secondary-foreground truncate w-full text-left">
                     {session?.user?.email || 'user@example.com'}
                   </p>
                 </div>
-                <ChevronDown className="w-4 h-4 text-secondary-foreground" />
-              </button>
+                <ChevronDown className="w-4 h-4 text-secondary-foreground shrink-0 ml-auto" />
+              </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-[240px]">
               <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-secondary-foreground font-semibold">
@@ -300,10 +300,10 @@ export function AppShell() {
           <div className="flex items-center flex-1">
             <div className="relative w-full max-w-md hidden sm:block">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-secondary-foreground" />
-              <input 
+              <Input 
                 type="text" 
                 placeholder="Search boards, tasks..." 
-                className="w-full h-9 bg-surface border border-border rounded-md pl-9 pr-4 text-[14px] text-foreground placeholder:text-secondary-foreground focus:outline-none focus:border-ring transition-colors shadow-sm"
+                className="w-full h-9 pl-9 pr-4 text-[14px]"
               />
             </div>
           </div>
