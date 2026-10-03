@@ -45,7 +45,7 @@ interface Project {
 }
 
 export function AppShell() {
-  const { data: session } = authClient.useSession();
+  const { data: session, isPending } = authClient.useSession();
   const navigate = useNavigate();
   const { slug } = useParams();
   const { currentProject, setCurrentProject } = useProjectStore();
@@ -84,7 +84,7 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (session === undefined) return; // Still loading session
+    if (isPending) return; // Still loading session
     if (!session) {
       navigate('/login');
       return;

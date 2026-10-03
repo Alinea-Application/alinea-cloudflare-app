@@ -11,6 +11,13 @@ export function Login() {
   const [isSignUp, setIsSignUp] = useState(false);
   const [providers, setProviders] = useState<{github?: boolean, google?: boolean}>({});
   const navigate = useNavigate();
+  const { data: session, isPending } = authClient.useSession();
+
+  useEffect(() => {
+    if (!isPending && session) {
+      navigate('/dashboard');
+    }
+  }, [session, isPending, navigate]);
 
   useEffect(() => {
     fetch(`${import.meta.env.VITE_API_URL}/api/auth-providers`)
@@ -27,7 +34,17 @@ export function Login() {
         password,
         name,
       });
-      if (!error) navigate('/dashboard');
+      if (!error) {
+        toast.success("Account created! Welcome.");
+        navigate('/dashboard');
+      } else {
+        toast.error(error.message || "Failed to sign up");
+      }
+    } else {
+      const { error } = await authClient.signIn.email({
+        email,
+        password,
+      });
       if (!error) {
         toast.success("Welcome back!");
         navigate('/dashboard');
