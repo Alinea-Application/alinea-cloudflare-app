@@ -104,6 +104,7 @@ export const columns = sqliteTable('columns', {
   boardId: text('board_id').notNull().references(() => boards.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   order: integer('order').notNull(),
+  color: text('color').default('text-foreground bg-surface border-border'),
 });
 
 // Sprints / Release Milestones within a Project

@@ -4,6 +4,7 @@ import { Dashboard } from './pages/Dashboard';
 import Features from './pages/Features';
 import Settings from './pages/Settings';
 import Triage from './pages/Triage';
+import Board from './pages/Board';
 import { Onboarding } from './pages/Onboarding';
 import { NotFound } from './pages/NotFound';
 import Team from './pages/Team';
@@ -23,6 +24,7 @@ function App() {
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="features" element={<Features />} />
+        <Route path="board" element={<Board />} />
         <Route path="triage" element={<Triage />} />
         <Route path="settings" element={<Settings />} />
         <Route path="team" element={<Team />} />

@@ -163,7 +163,8 @@ export function AppShell() {
   const navItems = [
     { name: 'Dashboard', icon: LayoutDashboard, path: `/${currentProject?.slug}/dashboard` },
     { name: 'Feedback', icon: Inbox, path: `/${currentProject?.slug}/features` },
-    { name: 'Triage', icon: KanbanSquare, path: `/${currentProject?.slug}/triage` },
+    { name: 'Triage', icon: Inbox, path: `/${currentProject?.slug}/triage` },
+    { name: 'Board', icon: KanbanSquare, path: `/${currentProject?.slug}/board` },
     { name: 'Team', icon: Users, path: `/${currentProject?.slug}/team` },
     { name: 'Settings', icon: Settings, path: `/${currentProject?.slug}/settings` },
   ];

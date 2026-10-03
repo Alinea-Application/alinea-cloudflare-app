@@ -1,0 +1,515 @@
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { useProjectStore } from '../store/projectStore';
+import * as Y from 'yjs';
+import YPartyKitProvider from 'y-partyserver/provider';
+import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
+import type { DropResult } from '@hello-pangea/dnd';
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '../components/ui/dialog';
+import { Plus, GripVertical, Users, GripHorizontal, Settings2, KanbanSquare } from 'lucide-react';
+import { toast } from 'sonner';
+
+interface Task {
+  id: string;
+  title: string;
+  description: string;
+  columnId: string;
+  order: number;
+}
+
+interface Column {
+  id: string;
+  name: string;
+  order: number;
+  color: string;
+}
+
+interface BoardType {
+  id: string;
+  name: string;
+  columns: Column[];
+}
+
+export default function Board() {
+  const { currentProject } = useProjectStore();
+  const projectId = currentProject?.id;
+  
+  const [boards, setBoards] = useState<BoardType[]>([]);
+  const [selectedBoard, setSelectedBoard] = useState<BoardType | null>(null);
+  
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [connected, setConnected] = useState(false);
+  const [peerCount, setPeerCount] = useState(0);
+  
+  // Dialogs
+  const [isAddTaskOpen, setIsAddTaskOpen] = useState(false);
+  const [isAddBoardOpen, setIsAddBoardOpen] = useState(false);
+  const [isAddColumnOpen, setIsAddColumnOpen] = useState(false);
+  
+  // Forms
+  const [newTitle, setNewTitle] = useState('');
+  const [newDescription, setNewDescription] = useState('');
+  const [addToColumn, setAddToColumn] = useState('');
+  const [newBoardName, setNewBoardName] = useState('');
+  const [newColumnName, setNewColumnName] = useState('');
+  
+  const ydocRef = useRef<Y.Doc | null>(null);
+  const providerRef = useRef<YPartyKitProvider | null>(null);
+
+  // Fetch Boards
+  const fetchBoards = useCallback(async () => {
+    if (!projectId) return;
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards?projectId=${projectId}`, {
+        credentials: 'include'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setBoards(data);
+        if (data.length > 0 && !selectedBoard) {
+          setSelectedBoard(data[0]);
+        } else if (selectedBoard) {
+          const updated = data.find((b: BoardType) => b.id === selectedBoard.id);
+          if (updated) setSelectedBoard(updated);
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }, [projectId, selectedBoard]);
+
+  useEffect(() => {
+    fetchBoards();
+  }, [projectId]);
+
+  // Connect to Yjs for the selected board
+  useEffect(() => {
+    if (!selectedBoard) return;
+
+    const doc = new Y.Doc();
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8787';
+    const wsHost = apiUrl.replace(/^https?:\/\//, '');
+
+    const provider = new YPartyKitProvider(
+      wsHost,
+      `board-${selectedBoard.id}`,
+      doc,
+      { party: 'boardserver' }
+    );
+
+    ydocRef.current = doc;
+    providerRef.current = provider;
+
+    provider.on('status', (event: { status: string }) => {
+      setConnected(event.status === 'connected');
+    });
+
+    provider.awareness.on('change', () => {
+      setPeerCount(provider.awareness.getStates().size);
+    });
+
+    const yTasks = doc.getArray<Task>('tasks');
+    
+    const syncFromYjs = () => {
+      setTasks(yTasks.toJSON() as Task[]);
+    };
+
+    yTasks.observe(syncFromYjs);
+
+    // Initial sync
+    syncFromYjs();
+
+    return () => {
+      provider.destroy();
+      doc.destroy();
+      ydocRef.current = null;
+      providerRef.current = null;
+    };
+  }, [selectedBoard?.id]);
+
+  const onDragEnd = async (result: DropResult) => {
+    const { source, destination, draggableId, type } = result;
+    if (!destination) return;
+    if (source.droppableId === destination.droppableId && source.index === destination.index) return;
+
+    if (type === 'column') {
+      // Reorder columns
+      if (!selectedBoard) return;
+      const newCols = Array.from(selectedBoard.columns);
+      const [removed] = newCols.splice(source.index, 1);
+      newCols.splice(destination.index, 0, removed);
+      
+      // Update local state instantly
+      const updatedCols = newCols.map((c, i) => ({ ...c, order: i }));
+      setSelectedBoard({ ...selectedBoard, columns: updatedCols });
+      
+      // Sync to backend
+      try {
+        await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards/${selectedBoard.id}/columns/reorder`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(updatedCols.map(c => ({ id: c.id, order: c.order }))),
+        });
+      } catch (e) {
+        toast.error("Failed to save column order");
+      }
+      return;
+    }
+
+    if (type === 'task') {
+      // Reorder tasks in Yjs
+      if (!ydocRef.current) return;
+      const doc = ydocRef.current;
+      const yTasks = doc.getArray<Task>('tasks');
+      const taskArray = yTasks.toJSON() as Task[];
+      
+      const taskIndex = taskArray.findIndex(t => t.id === draggableId);
+      if (taskIndex === -1) return;
+      
+      const task = taskArray[taskIndex];
+
+      doc.transact(() => {
+        yTasks.delete(taskIndex, 1);
+        const updatedTask = { ...task, columnId: destination.droppableId };
+        const destTasks = taskArray.filter((_t, i) => _t.columnId === destination.droppableId && i !== taskIndex);
+        const insertIndex = taskArray.filter((_t, i) => i !== taskIndex).findIndex(
+          (t) => t.columnId === destination.droppableId && destTasks.indexOf(t) === destination.index
+        );
+        if (insertIndex >= 0) {
+          yTasks.insert(insertIndex, [updatedTask]);
+        } else {
+          yTasks.push([updatedTask]);
+        }
+      });
+    }
+  };
+
+  const handleCreateBoard = async () => {
+    if (!newBoardName.trim() || !projectId) return;
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ name: newBoardName, projectId })
+      });
+      if (res.ok) {
+        const board = await res.json();
+        setBoards([...boards, board]);
+        setSelectedBoard(board);
+        setNewBoardName('');
+        setIsAddBoardOpen(false);
+      }
+    } catch (e) {
+      toast.error("Failed to create board");
+    }
+  };
+
+  const handleCreateColumn = async () => {
+    if (!newColumnName.trim() || !selectedBoard) return;
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards/${selectedBoard.id}/columns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ name: newColumnName })
+      });
+      if (res.ok) {
+        const col = await res.json();
+        setSelectedBoard({ ...selectedBoard, columns: [...selectedBoard.columns, col] });
+        setNewColumnName('');
+        setIsAddColumnOpen(false);
+      }
+    } catch (e) {
+      toast.error("Failed to create column");
+    }
+  };
+
+  const handleAddTask = () => {
+    if (!newTitle.trim() || !ydocRef.current || !currentProject) return;
+
+    const doc = ydocRef.current;
+    const yTasks = doc.getArray<Task>('tasks');
+    
+    const newTask: Task = {
+      id: crypto.randomUUID(),
+      title: newTitle,
+      description: newDescription,
+      columnId: addToColumn,
+      order: yTasks.length,
+    };
+
+    doc.transact(() => {
+      yTasks.push([newTask]);
+    });
+    
+    setNewTitle('');
+    setNewDescription('');
+    setIsAddTaskOpen(false);
+  };
+
+  if (!currentProject) return null;
+
+  return (
+    <div className="flex flex-col h-[calc(100vh-64px-48px)]">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
+        <div>
+          <div className="flex items-center gap-3">
+            <h1 className="text-[24px] font-bold tracking-[-0.02em] text-foreground">Active Sprint</h1>
+            {boards.length > 0 && (
+              <select 
+                value={selectedBoard?.id || ''} 
+                onChange={(e) => setSelectedBoard(boards.find(b => b.id === e.target.value) || null)}
+                className="bg-surface border border-border rounded-md px-3 py-1.5 text-[14px] text-foreground focus:outline-none focus:border-primary font-medium cursor-pointer"
+              >
+                {boards.map(b => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            )}
+            <Button variant="outline" size="sm" onClick={() => setIsAddBoardOpen(true)} className="h-8 text-xs">
+              <Plus className="w-3 h-3 mr-1" /> New Board
+            </Button>
+          </div>
+          <p className="text-[14px] text-secondary-foreground mt-1">
+            Real-time collaborative board for <span className="font-semibold text-foreground">{currentProject.name}</span>.
+          </p>
+        </div>
+        
+        {selectedBoard && (
+          <div className="flex items-center gap-3">
+            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-[12px] font-semibold ${
+              connected 
+                ? 'bg-primary-container border-primary/25 text-primary' 
+                : 'bg-surface-highest border-border text-secondary-foreground'
+            }`}>
+              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-primary animate-pulse' : 'bg-secondary-foreground'}`} />
+              {connected ? 'Live' : 'Connecting...'}
+            </div>
+            {peerCount > 1 && (
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-highest border border-border text-[12px] font-medium text-secondary-foreground">
+                <Users className="w-3.5 h-3.5" />
+                {peerCount} online
+              </div>
+            )}
+            <Button onClick={() => setIsAddColumnOpen(true)} variant="secondary">
+              <Settings2 className="w-4 h-4" />
+              Add Column
+            </Button>
+            <Button onClick={() => { 
+              setAddToColumn(selectedBoard.columns[0]?.id || '');
+              setIsAddTaskOpen(true); 
+            }}>
+              <Plus className="w-4 h-4" />
+              Add Task
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {/* Kanban Board */}
+      {selectedBoard ? (
+        <DragDropContext onDragEnd={onDragEnd}>
+          <Droppable droppableId="all-columns" direction="horizontal" type="column">
+            {(provided) => (
+              <div 
+                {...provided.droppableProps}
+                ref={provided.innerRef}
+                className="flex gap-4 flex-1 overflow-x-auto pb-4"
+              >
+                {selectedBoard.columns.map((column, index) => {
+                  const columnTasks = tasks.filter(t => t.columnId === column.id);
+                  return (
+                    <Draggable key={column.id} draggableId={column.id} index={index}>
+                      {(provided, snapshot) => (
+                        <div 
+                          ref={provided.innerRef}
+                          {...provided.draggableProps}
+                          className={`flex flex-col w-[320px] shrink-0 bg-surface border rounded-xl overflow-hidden ${
+                            snapshot.isDragging ? 'shadow-xl border-primary ring-2 ring-primary/20' : 'border-border shadow-sm'
+                          }`}
+                        >
+                          {/* Column Header */}
+                          <div 
+                            {...provided.dragHandleProps}
+                            className="p-4 border-b border-border flex items-center justify-between group cursor-grab active:cursor-grabbing bg-surface-subtle"
+                          >
+                            <div className="flex items-center gap-2">
+                              <GripHorizontal className="w-4 h-4 text-secondary-foreground opacity-50 group-hover:opacity-100 transition-opacity" />
+                              <h3 className="font-semibold text-[14px] text-foreground">{column.name}</h3>
+                              <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${column.color}`}>
+                                {columnTasks.length}
+                              </span>
+                            </div>
+                            <Button 
+                              variant="ghost" 
+                              size="icon" 
+                              className="h-7 w-7 text-secondary-foreground hover:text-foreground"
+                              onClick={() => { setAddToColumn(column.id); setIsAddTaskOpen(true); }}
+                            >
+                              <Plus className="w-4 h-4" />
+                            </Button>
+                          </div>
+                          
+                          {/* Droppable Area for Tasks */}
+                          <Droppable droppableId={column.id} type="task">
+                            {(provided, snapshot) => (
+                              <div 
+                                ref={provided.innerRef}
+                                {...provided.droppableProps}
+                                className={`flex-1 p-3 flex flex-col gap-2 min-h-[150px] transition-colors ${
+                                  snapshot.isDraggingOver ? 'bg-primary-container/30' : ''
+                                }`}
+                              >
+                                {columnTasks.map((task, taskIndex) => (
+                                  <Draggable key={task.id} draggableId={task.id} index={taskIndex}>
+                                    {(provided, snapshot) => (
+                                      <div
+                                        ref={provided.innerRef}
+                                        {...provided.draggableProps}
+                                        className={`p-3 bg-surface-canvas border border-border rounded-lg group transition-shadow ${
+                                          snapshot.isDragging ? 'shadow-lg border-primary ring-2 ring-primary/20' : 'hover:shadow-sm hover:border-ring'
+                                        }`}
+                                      >
+                                        <div className="flex items-start gap-2">
+                                          <div 
+                                            {...provided.dragHandleProps}
+                                            className="mt-0.5 text-secondary-foreground opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
+                                          >
+                                            <GripVertical className="w-4 h-4" />
+                                          </div>
+                                          <div className="flex-1 min-w-0">
+                                            <h4 className="font-medium text-[13px] text-foreground mb-0.5 leading-tight">{task.title}</h4>
+                                            {task.description && (
+                                              <p className="text-[12px] text-secondary-foreground line-clamp-2 leading-relaxed">{task.description}</p>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </Draggable>
+                                ))}
+                                {provided.placeholder}
+                                
+                                {columnTasks.length === 0 && !snapshot.isDraggingOver && (
+                                  <div className="flex-1 flex items-center justify-center text-[12px] text-secondary-foreground py-8">
+                                    Drop items here
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </Droppable>
+                        </div>
+                      )}
+                    </Draggable>
+                  );
+                })}
+                {provided.placeholder}
+              </div>
+            )}
+          </Droppable>
+        </DragDropContext>
+      ) : (
+        <div className="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-border rounded-xl">
+          <KanbanSquare className="w-12 h-12 text-secondary-foreground mb-4 opacity-50" />
+          <h2 className="text-lg font-semibold text-foreground">No Boards Found</h2>
+          <p className="text-secondary-foreground text-[14px] mt-1 mb-6">Create a board to start planning your sprint.</p>
+          <Button onClick={() => setIsAddBoardOpen(true)}>Create Board</Button>
+        </div>
+      )}
+
+      {/* Dialogs */}
+      <Dialog open={isAddTaskOpen} onOpenChange={setIsAddTaskOpen}>
+        <DialogContent className="bg-surface border-border">
+          <DialogHeader>
+            <DialogTitle>Add New Task</DialogTitle>
+            <DialogDescription>
+              Create a new task. It will be synced to all connected team members in real-time.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4 py-2">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[12px] font-semibold text-secondary-foreground tracking-[0.01em]">Title</label>
+              <Input 
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="e.g. Add dark mode support"
+                autoFocus
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[12px] font-semibold text-secondary-foreground tracking-[0.01em]">Description (optional)</label>
+              <textarea
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+                placeholder="Describe what this task involves..."
+                rows={3}
+                className="w-full bg-surface-highest border border-border rounded-md px-4 py-3 text-foreground focus:outline-none focus:border-ring transition-colors text-[14px] resize-none"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAddTaskOpen(false)}>Cancel</Button>
+            <Button onClick={handleAddTask} disabled={!newTitle.trim()}>Add Task</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isAddBoardOpen} onOpenChange={setIsAddBoardOpen}>
+        <DialogContent className="bg-surface border-border">
+          <DialogHeader>
+            <DialogTitle>Create New Board</DialogTitle>
+            <DialogDescription>
+              A board can represent a sprint, a team, or a specific project phase.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4 py-2">
+            <Input 
+              value={newBoardName}
+              onChange={(e) => setNewBoardName(e.target.value)}
+              placeholder="e.g. Sprint 24 or Frontend Tasks"
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAddBoardOpen(false)}>Cancel</Button>
+            <Button onClick={handleCreateBoard} disabled={!newBoardName.trim()}>Create Board</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isAddColumnOpen} onOpenChange={setIsAddColumnOpen}>
+        <DialogContent className="bg-surface border-border">
+          <DialogHeader>
+            <DialogTitle>Add Column</DialogTitle>
+            <DialogDescription>
+              Add a new custom column to your board.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4 py-2">
+            <Input 
+              value={newColumnName}
+              onChange={(e) => setNewColumnName(e.target.value)}
+              placeholder="e.g. QA Testing or Blocked"
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAddColumnOpen(false)}>Cancel</Button>
+            <Button onClick={handleCreateColumn} disabled={!newColumnName.trim()}>Add Column</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
