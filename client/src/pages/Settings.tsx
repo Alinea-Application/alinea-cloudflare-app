@@ -96,7 +96,7 @@ export default function Settings() {
               </div>
               <Button 
                 variant="outline"
-                onClick={() => authClient.linkSocial({ provider: 'github' })}
+                onClick={() => authClient.linkSocial({ provider: 'github', callbackURL: window.location.href })}
               >
                 Connect
               </Button>
@@ -112,7 +112,7 @@ export default function Settings() {
               </div>
               <Button 
                 variant="outline"
-                onClick={() => authClient.linkSocial({ provider: 'google' })}
+                onClick={() => authClient.linkSocial({ provider: 'google', callbackURL: window.location.href })}
               >
                 Connect
               </Button>
