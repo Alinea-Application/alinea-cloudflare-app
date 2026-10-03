@@ -52,3 +52,22 @@ settingsRouter.post("/", async (c) => {
   
   return c.json({ success: true, theme: body.theme });
 });
+
+settingsRouter.post("/password", async (c) => {
+  const auth = getAuth(c.env);
+  const { password } = await c.req.json();
+  
+  if (!password || password.length < 8) {
+    return c.json({ error: "Password must be at least 8 characters" }, 400);
+  }
+
+  try {
+    await auth.api.setPassword({
+      body: { newPassword: password },
+      headers: c.req.raw.headers
+    });
+    return c.json({ success: true, message: "Password set successfully" });
+  } catch (error: any) {
+    return c.json({ error: error.message || "Failed to set password" }, 400);
+  }
+});

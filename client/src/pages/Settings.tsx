@@ -9,9 +9,24 @@ export default function Settings() {
   const { currentProject, setCurrentProject } = useProjectStore();
   
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
-  const [accounts, setAccounts] = useState<{ providerId: string }[]>([]);
+  const [accounts, setAccounts] = useState<{ id: string, providerId: string }[]>([]);
   const [providers, setProviders] = useState<{github?: boolean, google?: boolean}>({});
   const [isDeleting, setIsDeleting] = useState(false);
+  
+  const [newPassword, setNewPassword] = useState('');
+  const [isSettingPassword, setIsSettingPassword] = useState(false);
+
+  const fetchAccounts = () => {
+    if (authClient.listAccounts) {
+      authClient.listAccounts().then((res: any) => {
+        if (res.data) setAccounts(res.data);
+      });
+    } else if (authClient.getSession) {
+      authClient.getSession().then((res: any) => {
+        if (res.data?.user?.accounts) setAccounts(res.data.user.accounts);
+      });
+    }
+  };
 
   useEffect(() => {
     fetch(`${import.meta.env.VITE_API_URL}/api/settings`, { credentials: 'include' })
@@ -27,17 +42,7 @@ export default function Settings() {
       .then(r => r.json())
       .then(data => setProviders(data));
       
-    // Fetch linked accounts if available on the client
-    if (authClient.listAccounts) {
-      authClient.listAccounts().then((res: any) => {
-        if (res.data) setAccounts(res.data);
-      });
-    } else if (authClient.getSession) {
-      // fallback just in case listAccounts is not exposed
-      authClient.getSession().then((res: any) => {
-        if (res.data?.user?.accounts) setAccounts(res.data.user.accounts);
-      });
-    }
+    fetchAccounts();
   }, []);
 
   const applyTheme = (t: string) => {
@@ -95,6 +100,59 @@ export default function Settings() {
     }
   };
 
+  const handleUnlink = async (providerId: string) => {
+    const account = accounts.find(a => a.providerId === providerId);
+    if (!account) return;
+
+    if (accounts.length <= 1) {
+      alert("You cannot unlink your only login method.");
+      return;
+    }
+
+    try {
+      const { error } = await authClient.unlinkAccount({ accountId: account.id });
+      if (error) throw error;
+      fetchAccounts();
+    } catch (e: any) {
+      console.error(e);
+      alert(e.message || 'Failed to unlink account');
+    }
+  };
+
+  const handleSetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPassword || newPassword.length < 8) {
+      alert("Password must be at least 8 characters");
+      return;
+    }
+    
+    setIsSettingPassword(true);
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/settings/password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ password: newPassword })
+      });
+      
+      if (res.ok) {
+        alert("Password set successfully!");
+        setNewPassword('');
+        fetchAccounts(); // Refresh accounts to reflect the new credential account
+      } else {
+        const err = await res.json();
+        alert(err.error || 'Failed to set password');
+      }
+    } catch (e) {
+      console.error(e);
+      alert('An error occurred');
+    } finally {
+      setIsSettingPassword(false);
+    }
+  };
+
+  const hasPassword = accounts.some(a => a.providerId === 'credential');
+
   return (
     
       <div className="max-w-2xl mx-auto flex flex-col gap-8 pb-12">
@@ -150,13 +208,18 @@ export default function Settings() {
                     <span className="text-secondary-foreground text-xs">Link your GitHub account</span>
                   </div>
                 </div>
-                <Button 
-                  variant={accounts.some(a => a.providerId === 'github') ? "secondary" : "outline"}
-                  disabled={accounts.some(a => a.providerId === 'github')}
-                  onClick={() => authClient.linkSocial({ provider: 'github', callbackURL: window.location.href })}
-                >
-                  {accounts.some(a => a.providerId === 'github') ? 'Connected' : 'Connect'}
-                </Button>
+                {accounts.some(a => a.providerId === 'github') ? (
+                  <Button variant="outline" onClick={() => handleUnlink('github')} className="text-destructive hover:bg-destructive/10 border-destructive/20">
+                    Unlink
+                  </Button>
+                ) : (
+                  <Button 
+                    variant="outline"
+                    onClick={() => authClient.linkSocial({ provider: 'github', callbackURL: window.location.href })}
+                  >
+                    Connect
+                  </Button>
+                )}
               </div>
             )}
 
@@ -169,13 +232,18 @@ export default function Settings() {
                     <span className="text-secondary-foreground text-xs">Link your Google account</span>
                   </div>
                 </div>
-                <Button 
-                  variant={accounts.some(a => a.providerId === 'google') ? "secondary" : "outline"}
-                  disabled={accounts.some(a => a.providerId === 'google')}
-                  onClick={() => authClient.linkSocial({ provider: 'google', callbackURL: window.location.href })}
-                >
-                  {accounts.some(a => a.providerId === 'google') ? 'Connected' : 'Connect'}
-                </Button>
+                {accounts.some(a => a.providerId === 'google') ? (
+                  <Button variant="outline" onClick={() => handleUnlink('google')} className="text-destructive hover:bg-destructive/10 border-destructive/20">
+                    Unlink
+                  </Button>
+                ) : (
+                  <Button 
+                    variant="outline"
+                    onClick={() => authClient.linkSocial({ provider: 'google', callbackURL: window.location.href })}
+                  >
+                    Connect
+                  </Button>
+                )}
               </div>
             )}
             
@@ -193,6 +261,31 @@ export default function Settings() {
             </div>
           </div>
         </div>
+
+        {/* Set Password (for OAuth-only users) */}
+        {!hasPassword && (
+          <div className="flex flex-col gap-4 bg-surface border border-border p-6 rounded-xl shadow-sm">
+            <div>
+              <h2 className="text-[16px] font-semibold text-foreground mb-1">Set Password</h2>
+              <p className="text-[14px] text-secondary-foreground mb-4">You signed up with a social account. Set a password here so you can log in directly with your email.</p>
+            </div>
+            
+            <form onSubmit={handleSetPassword} className="flex gap-3 max-w-sm">
+              <input 
+                type="password" 
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="New password (min. 8 chars)"
+                className="flex-1 bg-surface-highest border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:border-ring transition-colors text-[14px]"
+                required
+                minLength={8}
+              />
+              <Button type="submit" disabled={isSettingPassword || newPassword.length < 8}>
+                {isSettingPassword ? 'Saving...' : 'Set Password'}
+              </Button>
+            </form>
+          </div>
+        )}
 
         {/* Danger Zone */}
         {currentProject?.role === 'owner' && (
