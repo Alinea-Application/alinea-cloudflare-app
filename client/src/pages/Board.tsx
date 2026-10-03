@@ -407,7 +407,7 @@ export default function Board() {
               <div 
                 {...provided.droppableProps}
                 ref={provided.innerRef}
-                className="flex gap-4 flex-1 overflow-x-auto pb-4"
+                className="flex flex-1 overflow-x-auto pb-4"
               >
                 {selectedBoard.columns.map((column, index) => {
                   const columnTasks = tasks.filter(t => t.columnId === column.id);
@@ -417,7 +417,7 @@ export default function Board() {
                         <div 
                           ref={provided.innerRef}
                           {...provided.draggableProps}
-                          className={`flex flex-col w-[320px] shrink-0 bg-surface border rounded-xl overflow-hidden ${
+                          className={`flex flex-col w-[320px] shrink-0 bg-surface border rounded-xl overflow-hidden mr-4 ${
                             snapshot.isDragging ? 'shadow-xl border-primary ring-2 ring-primary/20' : 'border-border shadow-sm'
                           }`}
                         >
@@ -467,7 +467,7 @@ export default function Board() {
                               <div 
                                 ref={provided.innerRef}
                                 {...provided.droppableProps}
-                                className={`flex-1 p-3 flex flex-col gap-2 min-h-[150px] transition-colors ${
+                                className={`flex-1 p-3 flex flex-col min-h-[150px] transition-colors ${
                                   snapshot.isDraggingOver ? 'bg-primary-container/30' : ''
                                 }`}
                               >
@@ -477,7 +477,7 @@ export default function Board() {
                                       <div
                                         ref={provided.innerRef}
                                         {...provided.draggableProps}
-                                        className={`p-3 bg-surface-canvas border border-border rounded-lg group transition-shadow ${
+                                        className={`p-3 bg-surface-canvas border border-border rounded-lg group transition-shadow mb-2 ${
                                           snapshot.isDragging ? 'shadow-lg border-primary ring-2 ring-primary/20' : 'hover:shadow-sm hover:border-ring'
                                         }`}
                                       >
