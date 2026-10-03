@@ -40,8 +40,10 @@ export function AppShell() {
   const [loading, setLoading] = useState(true);
   const [projects, setProjects] = useState<Project[]>([]);
 
+  const userId = session?.user?.id;
+
   useEffect(() => {
-    if (!session) return;
+    if (!userId) return;
     
     fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
       headers: { 'Content-Type': 'application/json' },
@@ -68,7 +70,7 @@ export function AppShell() {
       console.error(err);
       setLoading(false);
     });
-  }, [session, slug, navigate, setCurrentProject]);
+  }, [userId, slug, navigate, setCurrentProject]);
 
   const handleSignOut = async () => {
     await authClient.signOut();

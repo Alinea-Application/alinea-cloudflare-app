@@ -40,6 +40,7 @@ const DEFAULT_COLUMNS: Column[] = [
 
 export default function Triage() {
   const { currentProject } = useProjectStore();
+  const projectId = currentProject?.id;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -122,7 +123,7 @@ export default function Triage() {
       ydocRef.current = null;
       providerRef.current = null;
     };
-  }, [currentProject]);
+  }, [projectId]);
 
   const mapStatusToColumn = (status: string): string => {
     switch (status) {
