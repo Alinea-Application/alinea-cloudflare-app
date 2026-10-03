@@ -484,7 +484,7 @@ export default function Board() {
                                         <div className="flex items-start gap-2 relative">
                                           <div 
                                             {...provided.dragHandleProps}
-                                            className="mt-0.5 text-secondary-foreground opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded p-0.5 -ml-0.5"
+                                            className="mt-0.5 text-secondary-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded p-0.5 -ml-0.5"
                                           >
                                             <GripVertical className="w-4 h-4" />
                                           </div>
@@ -496,7 +496,7 @@ export default function Board() {
                                           </div>
                                           
                                           {/* Task Dropdown Menu */}
-                                          <div className="absolute top-0 right-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                                          <div className="absolute top-0 right-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                                             <DropdownMenu>
                                               <DropdownMenuTrigger asChild>
                                                 <Button variant="ghost" size="icon" className="h-6 w-6 text-secondary-foreground hover:text-foreground hover:bg-surface-highest">
