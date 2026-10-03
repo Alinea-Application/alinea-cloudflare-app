@@ -37,7 +37,7 @@ function Home() {
   const { data: session } = authClient.useSession();
   const { currentProject } = useProjectStore();
   
-  const dashboardPath = currentProject ? `/${currentProject.slug}/dashboard` : '/onboarding';
+  const dashboardPath = currentProject ? `/${currentProject.slug}/dashboard` : '/dashboard';
   
   return (
     <div className="min-h-screen bg-surface-canvas text-foreground selection:bg-primary-container">
