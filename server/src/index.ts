@@ -18,6 +18,14 @@ app.use("/api/*", cors({
 }));
 
 app.get("/", (c) => c.text("Hello from the Edge Backend API!"));
+
+app.get("/api/auth-providers", (c) => {
+  return c.json({
+    github: !!(c.env as any).GITHUB_CLIENT_ID,
+    google: !!(c.env as any).GOOGLE_CLIENT_ID,
+  });
+});
+
 app.all("/api/auth/*", (c) => {
   const auth = getAuth(c.env);
   return auth.handler(c.req.raw);
