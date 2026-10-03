@@ -4,6 +4,7 @@ import { authClient } from '../lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useProjectStore } from '../store/projectStore';
+import { toast } from 'sonner';
 
 export function Onboarding() {
   const { data: session } = authClient.useSession();
@@ -28,10 +29,11 @@ export function Onboarding() {
       if (!res.ok) throw new Error('Failed to create project');
       const project = await res.json();
       setCurrentProject(project);
+      toast.success("Workspace created successfully");
       navigate(`/${project.slug}/dashboard`);
     } catch (err) {
       console.error(err);
-      alert('Failed to create project');
+      toast.error('Failed to create project');
     } finally {
       setLoading(false);
     }

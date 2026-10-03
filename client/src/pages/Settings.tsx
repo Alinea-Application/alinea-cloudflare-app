@@ -3,6 +3,7 @@ import { authClient } from '../lib/auth-client';
 import { Button } from '../components/ui/button';
 import { useNavigate } from 'react-router-dom';
 import { useProjectStore } from '../store/projectStore';
+import { toast } from 'sonner';
 
 export default function Settings() {
   const navigate = useNavigate();
@@ -88,13 +89,14 @@ export default function Settings() {
         // Clear project and kick them to onboarding so they can select/create another
         setCurrentProject(null);
         navigate('/onboarding');
+        toast.success("Workspace deleted successfully.");
       } else {
         const error = await res.json();
-        alert(error.error || 'Failed to delete project');
+        toast.error(error.error || 'Failed to delete project');
       }
     } catch (e) {
       console.error(e);
-      alert('An error occurred');
+      toast.error('An error occurred');
     } finally {
       setIsDeleting(false);
     }
@@ -105,7 +107,7 @@ export default function Settings() {
     if (!account) return;
 
     if (accounts.length <= 1) {
-      alert("You cannot unlink your only login method.");
+      toast.error("You cannot unlink your only login method.");
       return;
     }
 
@@ -113,16 +115,17 @@ export default function Settings() {
       const { error } = await authClient.unlinkAccount({ accountId: account.id });
       if (error) throw error;
       fetchAccounts();
+      toast.success(`${providerId} unlinked successfully.`);
     } catch (e: any) {
       console.error(e);
-      alert(e.message || 'Failed to unlink account');
+      toast.error(e.message || 'Failed to unlink account');
     }
   };
 
   const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPassword || newPassword.length < 8) {
-      alert("Password must be at least 8 characters");
+      toast.error("Password must be at least 8 characters");
       return;
     }
     
@@ -136,16 +139,16 @@ export default function Settings() {
       });
       
       if (res.ok) {
-        alert("Password set successfully!");
+        toast.success("Password set successfully!");
         setNewPassword('');
         fetchAccounts(); // Refresh accounts to reflect the new credential account
       } else {
         const err = await res.json();
-        alert(err.error || 'Failed to set password');
+        toast.error(err.error || 'Failed to set password');
       }
     } catch (e) {
       console.error(e);
-      alert('An error occurred');
+      toast.error('An error occurred');
     } finally {
       setIsSettingPassword(false);
     }

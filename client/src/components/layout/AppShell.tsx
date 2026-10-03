@@ -33,6 +33,7 @@ import {
   DialogFooter,
 } from '../ui/dialog';
 import { Input } from '../ui/input';
+import { toast } from 'sonner';
 
 interface Project {
   id: string;
@@ -54,6 +55,33 @@ export function AppShell() {
   const [isCreating, setIsCreating] = useState(false);
 
   const userId = session?.user?.id;
+
+  useEffect(() => {
+    // Check for implicit OAuth linking
+    const intent = sessionStorage.getItem('oauth_intent_provider');
+    if (intent) {
+      sessionStorage.removeItem('oauth_intent_provider');
+      if (authClient.listAccounts) {
+        authClient.listAccounts().then((res: any) => {
+          const accounts = res.data || [];
+          if (accounts.length > 1) {
+            const target = accounts.find((a: any) => a.providerId === intent);
+            // If the account was created in the last 60 seconds
+            if (target && new Date(target.createdAt).getTime() > Date.now() - 60000) {
+              toast.success("Account Linked", { 
+                description: `We automatically linked your ${intent} account to your existing profile.`,
+                duration: 6000
+              });
+              return;
+            }
+          }
+          toast.success("Welcome back!");
+        }).catch(() => toast.success("Welcome back!"));
+      } else {
+        toast.success("Welcome back!");
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (!userId) return;
@@ -116,10 +144,11 @@ export function AppShell() {
       setCurrentProject(project);
       setIsCreateOpen(false);
       setNewWorkspaceName('');
+      toast.success("Workspace created successfully");
       navigate(`/${project.slug}/dashboard`);
     } catch (err) {
       console.error(err);
-      alert('Failed to create project');
+      toast.error('Failed to create project');
     } finally {
       setIsCreating(false);
     }
