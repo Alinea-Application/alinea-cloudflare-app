@@ -20,6 +20,7 @@ description: Architectural guidelines, tech stack constraints, and multi-tenancy
 3. **Cross-Origin & Authentication**:
    - Client (`alinea.pataljunior.com`) communicates with API (`api.alinea.pataljunior.com`).
    - ALL `fetch()` calls to the API MUST include `credentials: 'include'` and prefix endpoints with `import.meta.env.VITE_API_URL || ''`.
+   - **Better Auth Social Sign-In**: Because the frontend and backend are on different domains, calling `authClient.signIn.social` or `authClient.linkSocial` MUST explicitly include a `callbackURL` (e.g., `callbackURL: window.location.href`). Otherwise, Better Auth will default to redirecting the user to the API's root URL after a successful Google/GitHub authentication.
 
 4. **Multi-Tenancy**:
    - All workspace entities (boards, tasks, features) must be scoped by `project_id`.
