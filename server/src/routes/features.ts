@@ -22,13 +22,17 @@ featuresRouter.use("*", async (c, next) => {
 // GET /api/features : List all feature requests (Feedback Board)
 featuresRouter.get("/", async (c) => {
   const db = drizzle(c.env.DB, { schema });
+  const projectId = c.req.query("projectId");
+
+  if (!projectId) {
+    return c.json({ error: "projectId is required" }, 400);
+  }
   
-  // Fetch all tasks where type = 'feature'
-  // Ordered by votes descending (Most Weighted Votes default sort)
+  // Fetch all tasks where type = 'feature' for the specific project
   const allFeatures = await db
     .select()
     .from(schema.tasks)
-    .where(eq(schema.tasks.taskType, 'feature'))
+    .where(and(eq(schema.tasks.taskType, 'feature'), eq(schema.tasks.projectId, projectId)))
     .orderBy(desc(schema.tasks.votes));
     
   return c.json(allFeatures);
@@ -44,6 +48,10 @@ featuresRouter.post("/", async (c) => {
     return c.json({ error: "Title is required" }, 400);
   }
 
+  if (!body.projectId || typeof body.projectId !== "string") {
+    return c.json({ error: "projectId is required" }, 400);
+  }
+
   const newId = crypto.randomUUID();
   
   // We need a dummy columnId for now since tasks table requires it by schema.
@@ -53,13 +61,14 @@ featuresRouter.post("/", async (c) => {
   
   if (!columnId) {
      const boardId = crypto.randomUUID();
-     await db.insert(schema.boards).values({ id: boardId, name: "Default System Board" });
+     await db.insert(schema.boards).values({ id: boardId, projectId: body.projectId, name: "Default System Board" });
      columnId = crypto.randomUUID();
      await db.insert(schema.columns).values({ id: columnId, boardId, name: "Backlog", order: 0 });
   }
 
   await db.insert(schema.tasks).values({
     id: newId,
+    projectId: body.projectId,
     columnId: columnId,
     title: body.title,
     description: body.description || "",

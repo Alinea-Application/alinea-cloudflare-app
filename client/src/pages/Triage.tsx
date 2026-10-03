@@ -92,7 +92,7 @@ export default function Triage() {
     provider.on('sync', (synced: boolean) => {
       if (synced && yTasks.length === 0) {
         // First connection — load initial data from REST API
-        fetch(`${import.meta.env.VITE_API_URL}/api/features`, { credentials: 'include' })
+        fetch(`${import.meta.env.VITE_API_URL}/api/features?projectId=${currentProject.id}`, { credentials: 'include' })
           .then(res => res.json())
           .then((data: any[]) => {
             if (Array.isArray(data) && data.length > 0 && yTasks.length === 0) {
@@ -194,7 +194,7 @@ export default function Triage() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ title: newTitle, description: newDescription }),
+      body: JSON.stringify({ title: newTitle, description: newDescription, projectId: currentProject.id }),
     }).catch(console.error);
   };
 
