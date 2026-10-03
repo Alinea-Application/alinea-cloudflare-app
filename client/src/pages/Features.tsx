@@ -4,6 +4,7 @@ import { FeatureCard } from '../components/features/FeatureCard';
 import { FeatureRequestModal } from '../components/features/FeatureRequestModal';
 import { authClient } from '../lib/auth-client';
 import { Flame, Activity, Calendar, CheckCircle2, Plus } from 'lucide-react';
+import { useProjectStore } from '../store/projectStore';
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 
@@ -16,18 +17,24 @@ interface Feature {
 }
 
 export default function Features() {
+  const { currentProject } = useProjectStore();
+  const projectId = currentProject?.id;
+  
   const [features, setFeatures] = useState<Feature[]>([]);
   const [activeTab, setActiveTab] = useState('Trending');
   
   const { data: session } = authClient.useSession();
   
   useEffect(() => {
-    fetchFeatures();
-  }, []);
+    if (projectId) {
+      fetchFeatures();
+    }
+  }, [projectId]);
 
   const fetchFeatures = async () => {
+    if (!projectId) return;
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/features`, { credentials: 'include' });
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/features?projectId=${projectId}`, { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
         setFeatures(data);
@@ -57,7 +64,7 @@ export default function Features() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ title, description })
+        body: JSON.stringify({ title, description, projectId })
       });
       if (res.ok) {
         fetchFeatures();
