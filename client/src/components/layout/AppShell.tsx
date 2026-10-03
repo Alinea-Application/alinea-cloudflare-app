@@ -252,7 +252,7 @@ export function AppShell() {
         <div className="p-4 border-t border-border">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="flex justify-start items-center gap-3 px-3 py-2 w-full text-left rounded-md hover:bg-surface-highest transition-colors cursor-pointer h-auto">
+              <Button variant="ghost" className="flex justify-start items-center gap-3 px-3 py-2 w-full text-left rounded-md hover:bg-surface-highest transition-colors cursor-pointer h-auto focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-surface-canvas">
                 <div className="w-8 h-8 rounded-full bg-surface-highest border border-border flex shrink-0 items-center justify-center text-[12px] font-bold text-foreground">
                   {session?.user?.name?.charAt(0).toUpperCase() || 'U'}
                 </div>

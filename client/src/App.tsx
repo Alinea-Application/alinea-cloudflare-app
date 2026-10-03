@@ -3,6 +3,7 @@ import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import Features from './pages/Features';
 import Settings from './pages/Settings';
+import Profile from './pages/Profile';
 import Triage from './pages/Triage';
 import Board from './pages/Board';
 import { Onboarding } from './pages/Onboarding';
@@ -27,6 +28,7 @@ function App() {
         <Route path="board" element={<Board />} />
         <Route path="triage" element={<Triage />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="settings/profile" element={<Profile />} />
         <Route path="team" element={<Team />} />
         <Route path="boards" element={<Navigate to="features" replace />} />
       </Route>

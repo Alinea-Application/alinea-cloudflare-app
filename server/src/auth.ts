@@ -16,7 +16,7 @@ export function getAuth(env: {
   return betterAuth({
     // In production, this should ideally come from env vars
     secret: "super-secret-key-for-mvp-alinea-app-2024",
-    baseURL: env.BETTER_AUTH_URL || "https://api.alinea.pataljunior.com",
+    baseURL: env.BETTER_AUTH_URL || "https://api.alinea.pt",
     database: drizzleAdapter(db, {
       provider: "sqlite",
     }),
@@ -45,7 +45,7 @@ export function getAuth(env: {
     trustedOrigins: [
       "http://localhost:5173",
       "https://alinea-cloudflare-app-client.pages.dev",
-      "https://alinea.pataljunior.com"
+      "https://alinea.pt"
     ],
     advanced: {
       defaultCookieAttributes: {

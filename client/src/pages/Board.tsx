@@ -22,6 +22,7 @@ import {
 } from '../components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
+import { Skeleton } from '../components/ui/skeleton';
 import { Plus, GripVertical, Users, GripHorizontal, KanbanSquare, MoreHorizontal, MoreVertical, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -53,6 +54,7 @@ export default function Board() {
   const [boards, setBoards] = useState<BoardType[]>([]);
   const [selectedBoard, setSelectedBoard] = useState<BoardType | null>(null);
   
+  const [isLoading, setIsLoading] = useState(true);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [connected, setConnected] = useState(false);
   const [peerCount, setPeerCount] = useState(0);
@@ -83,6 +85,7 @@ export default function Board() {
   // Fetch Boards
   const fetchBoards = useCallback(async () => {
     if (!projectId) return;
+    setIsLoading(true);
     try {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards?projectId=${projectId}`, {
         credentials: 'include'
@@ -99,6 +102,8 @@ export default function Board() {
       }
     } catch (e) {
       console.error(e);
+    } finally {
+      setIsLoading(false);
     }
   }, [projectId, selectedBoard]);
 
@@ -132,16 +137,28 @@ export default function Board() {
       setPeerCount(provider.awareness.getStates().size);
     });
 
+
     const yTasks = doc.getArray<Task>('tasks');
+    const yCols = doc.getArray<any>('columns');
     
     const syncFromYjs = () => {
       setTasks(yTasks.toJSON() as Task[]);
     };
+    
+    const syncColsFromYjs = () => {
+      const cols = yCols.toJSON() as any[];
+      if (cols.length > 0) {
+        setSelectedBoard(prev => prev ? { ...prev, columns: cols.sort((a, b) => a.order - b.order) } : null);
+      }
+    };
 
     yTasks.observe(syncFromYjs);
+    yCols.observe(syncColsFromYjs);
 
     // Initial sync
     syncFromYjs();
+    syncColsFromYjs();
+
 
     return () => {
       provider.destroy();
@@ -157,27 +174,21 @@ export default function Board() {
     if (source.droppableId === destination.droppableId && source.index === destination.index) return;
 
     if (type === 'column') {
-      // Reorder columns
-      if (!selectedBoard) return;
-      const newCols = Array.from(selectedBoard.columns);
-      const [removed] = newCols.splice(source.index, 1);
-      newCols.splice(destination.index, 0, removed);
+      // Reorder columns via Yjs
+      if (!selectedBoard || !ydocRef.current) return;
+      const doc = ydocRef.current;
+      const yCols = doc.getArray<any>('columns');
+      const colsArray = yCols.toJSON() as any[];
+      colsArray.sort((a, b) => a.order - b.order);
       
-      // Update local state instantly
-      const updatedCols = newCols.map((c, i) => ({ ...c, order: i }));
-      setSelectedBoard({ ...selectedBoard, columns: updatedCols });
+      const [removed] = colsArray.splice(source.index, 1);
+      colsArray.splice(destination.index, 0, removed);
       
-      // Sync to backend
-      try {
-        await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards/${selectedBoard.id}/columns/reorder`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify(updatedCols.map(c => ({ id: c.id, order: c.order }))),
-        });
-      } catch (e) {
-        toast.error("Failed to save column order");
-      }
+      doc.transact(() => {
+        yCols.delete(0, yCols.length);
+        const updatedCols = colsArray.map((c, i) => ({ ...c, order: i }));
+        yCols.insert(0, updatedCols);
+      });
       return;
     }
 
@@ -231,23 +242,23 @@ export default function Board() {
   };
 
   const handleCreateColumn = async () => {
-    if (!newColumnName.trim() || !selectedBoard) return;
-    try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards/${selectedBoard.id}/columns`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ name: newColumnName })
-      });
-      if (res.ok) {
-        const col = await res.json();
-        setSelectedBoard({ ...selectedBoard, columns: [...selectedBoard.columns, col] });
-        setNewColumnName('');
-        setIsAddColumnOpen(false);
-      }
-    } catch (e) {
-      toast.error("Failed to create column");
-    }
+    if (!newColumnName.trim() || !selectedBoard || !ydocRef.current) return;
+    const doc = ydocRef.current;
+    const yCols = doc.getArray<any>('columns');
+    const colsArray = yCols.toJSON() as any[];
+    
+    const newOrder = colsArray.length > 0 ? Math.max(...colsArray.map(c => c.order)) + 1 : 0;
+    
+    yCols.push([{
+      id: crypto.randomUUID(),
+      boardId: selectedBoard.id,
+      name: newColumnName,
+      order: newOrder,
+      color: 'text-foreground bg-surface border-border'
+    }]);
+    
+    setNewColumnName('');
+    setIsAddColumnOpen(false);
   };
 
   const handleInlineCreateColumn = async () => {
@@ -406,7 +417,23 @@ export default function Board() {
       </div>
 
       {/* Kanban Board */}
-      {selectedBoard ? (
+      {isLoading ? (
+        <div className="flex flex-1 overflow-x-hidden pb-4">
+          {[1, 2, 3].map(i => (
+            <div key={i} className="w-[320px] shrink-0 bg-surface border border-border rounded-xl flex flex-col mr-4 h-[500px]">
+              <div className="p-4 border-b border-border flex items-center justify-between">
+                <Skeleton className="h-5 w-24" />
+                <Skeleton className="h-6 w-6 rounded-md" />
+              </div>
+              <div className="p-3 flex flex-col gap-3">
+                <Skeleton className="h-24 w-full rounded-lg" />
+                <Skeleton className="h-24 w-full rounded-lg" />
+                <Skeleton className="h-24 w-full rounded-lg" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : selectedBoard ? (
         <DragDropContext onDragEnd={onDragEnd}>
           <Droppable droppableId="all-columns" direction="horizontal" type="column">
             {(provided) => (
@@ -570,7 +597,7 @@ export default function Board() {
                 {provided.placeholder}
                 
                 {/* Inline Quick Add Column */}
-                <div className="w-[320px] shrink-0 h-min">
+                <div className="w-[320px] shrink-0 h-min mr-4">
                   {isInlineAddingColumn ? (
                     <div className="bg-surface rounded-xl border border-border p-3 shadow-sm">
                       <Input
