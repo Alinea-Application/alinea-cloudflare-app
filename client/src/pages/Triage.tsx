@@ -167,7 +167,7 @@ export default function Triage() {
   }, []);
 
   const handleAddTask = () => {
-    if (!newTitle.trim() || !ydocRef.current) return;
+    if (!newTitle.trim() || !ydocRef.current || !currentProject) return;
 
     const doc = ydocRef.current;
     const yTasks = doc.getArray<Task>('tasks');
