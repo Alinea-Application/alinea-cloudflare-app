@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { authClient } from '../lib/auth-client';
 import { useProjectStore } from '../store/projectStore';
 import { Button } from '../components/ui/button';
@@ -27,124 +28,135 @@ type Invite = {
 export default function Team() {
   const { currentProject } = useProjectStore();
   const { data: session } = authClient.useSession();
-  const [members, setMembers] = useState<Member[]>([]);
-  const [invites, setInvites] = useState<Invite[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
 
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('member');
-  const [isInviting, setIsInviting] = useState(false);
 
-  const fetchTeam = async () => {
-    if (!currentProject) return;
-    try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/team/${currentProject.id}`, {
+  const { data: teamData, isLoading } = useQuery({
+    queryKey: ['team', currentProject?.id],
+    queryFn: async () => {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/team/${currentProject?.id}`, {
         credentials: 'include'
       });
-      if (res.ok) {
-        const data = await res.json();
-        setMembers(data.members || []);
-        setInvites(data.invites || []);
-      } else {
+      if (!res.ok) {
         const err = await res.json();
-        toast.error(err.error || 'Failed to fetch team');
+        throw new Error(err.error || 'Failed to fetch team');
       }
-    } catch (e) {
-      toast.error('Network error fetching team');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+      return res.json() as Promise<{ members: Member[], invites: Invite[] }>;
+    },
+    enabled: !!currentProject?.id,
+  });
 
-  useEffect(() => {
-    fetchTeam();
-  }, [currentProject]);
+  const members = teamData?.members || [];
+  const invites = teamData?.invites || [];
 
-  const handleInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inviteEmail) return;
-    setIsInviting(true);
-    
-    try {
+  const inviteMutation = useMutation({
+    mutationFn: async () => {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/team/${currentProject?.id}/invite`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ email: inviteEmail, role: inviteRole })
       });
-      
-      if (res.ok) {
-        toast.success(`Invitation sent to ${inviteEmail}`);
-        setInviteEmail('');
-        fetchTeam();
-      } else {
+      if (!res.ok) {
         const err = await res.json();
-        toast.error(err.error || 'Failed to invite user');
+        throw new Error(err.error || 'Failed to invite user');
       }
-    } catch (e) {
-      toast.error('Error inviting user');
-    } finally {
-      setIsInviting(false);
+      return res.json();
+    },
+    onSuccess: () => {
+      toast.success(`Invitation sent to ${inviteEmail}`);
+      setInviteEmail('');
+      queryClient.invalidateQueries({ queryKey: ['team', currentProject?.id] });
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
     }
-  };
+  });
 
-  const handleRemoveMember = async (userId: string) => {
-    if (!confirm('Are you sure you want to remove this member?')) return;
-    
-    try {
+  const removeMemberMutation = useMutation({
+    mutationFn: async (userId: string) => {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/team/${currentProject?.id}/member/${userId}`, {
         method: 'DELETE',
         credentials: 'include'
       });
-      if (res.ok) {
-        toast.success('Member removed');
-        fetchTeam();
-      } else {
+      if (!res.ok) {
         const err = await res.json();
-        toast.error(err.error || 'Failed to remove member');
+        throw new Error(err.error || 'Failed to remove member');
       }
-    } catch (e) {
-      toast.error('Error removing member');
+      return res.json();
+    },
+    onSuccess: () => {
+      toast.success('Member removed');
+      queryClient.invalidateQueries({ queryKey: ['team', currentProject?.id] });
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
     }
-  };
+  });
 
-  const handleRemoveInvite = async (inviteId: string) => {
-    try {
+  const revokeInviteMutation = useMutation({
+    mutationFn: async (inviteId: string) => {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/team/${currentProject?.id}/invite/${inviteId}`, {
         method: 'DELETE',
         credentials: 'include'
       });
-      if (res.ok) {
-        toast.success('Invitation revoked');
-        fetchTeam();
-      } else {
+      if (!res.ok) {
         const err = await res.json();
-        toast.error(err.error || 'Failed to revoke invite');
+        throw new Error(err.error || 'Failed to revoke invite');
       }
-    } catch (e) {
-      toast.error('Error revoking invite');
+      return res.json();
+    },
+    onSuccess: () => {
+      toast.success('Invitation revoked');
+      queryClient.invalidateQueries({ queryKey: ['team', currentProject?.id] });
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
     }
-  };
+  });
 
-  const handleChangeRole = async (userId: string, newRole: string) => {
-    try {
+  const updateRoleMutation = useMutation({
+    mutationFn: async ({ userId, role }: { userId: string, role: string }) => {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/team/${currentProject?.id}/member/${userId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ role: newRole })
+        body: JSON.stringify({ role })
       });
-      
-      if (res.ok) {
-        toast.success('Role updated');
-        fetchTeam();
-      } else {
+      if (!res.ok) {
         const err = await res.json();
-        toast.error(err.error || 'Failed to update role');
+        throw new Error(err.error || 'Failed to update role');
       }
-    } catch (e) {
-      toast.error('Error updating role');
+      return res.json();
+    },
+    onSuccess: () => {
+      toast.success('Role updated');
+      queryClient.invalidateQueries({ queryKey: ['team', currentProject?.id] });
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
     }
+  });
+
+  const handleInvite = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail) return;
+    inviteMutation.mutate();
+  };
+
+  const handleRemoveMember = (userId: string) => {
+    if (!confirm('Are you sure you want to remove this member?')) return;
+    removeMemberMutation.mutate(userId);
+  };
+
+  const handleRemoveInvite = (inviteId: string) => {
+    revokeInviteMutation.mutate(inviteId);
+  };
+
+  const handleChangeRole = (userId: string, newRole: string) => {
+    updateRoleMutation.mutate({ userId, role: newRole });
   };
 
   const isCurrentUserOwnerOrAdmin = currentProject?.role === 'owner' || currentProject?.role === 'admin';
@@ -187,8 +199,8 @@ export default function Team() {
                 <SelectItem value="admin">Admin</SelectItem>
               </SelectContent>
             </Select>
-            <Button type="submit" disabled={isInviting}>
-              {isInviting ? 'Sending...' : 'Send Invite'}
+            <Button type="submit" disabled={inviteMutation.isPending}>
+              {inviteMutation.isPending ? 'Sending...' : 'Send Invite'}
             </Button>
           </form>
         </div>
@@ -205,7 +217,7 @@ export default function Team() {
                   <span className="text-secondary-foreground text-xs">Invited by {invite.invitedBy} • Role: {invite.role}</span>
                 </div>
                 {isCurrentUserOwnerOrAdmin && (
-                  <Button variant="outline" size="sm" onClick={() => handleRemoveInvite(invite.id)} className="text-destructive hover:bg-destructive/10 border-destructive/20 h-8">
+                  <Button variant="outline" size="sm" onClick={() => handleRemoveInvite(invite.id)} disabled={revokeInviteMutation.isPending} className="text-destructive hover:bg-destructive/10 border-destructive/20 h-8">
                     Revoke
                   </Button>
                 )}
@@ -233,7 +245,7 @@ export default function Team() {
               
               <div className="flex items-center gap-3">
                 {isCurrentUserOwnerOrAdmin && member.role !== 'owner' ? (
-                  <Select value={member.role} onValueChange={(val) => handleChangeRole(member.userId, val)}>
+                  <Select value={member.role} onValueChange={(val) => handleChangeRole(member.userId, val)} disabled={updateRoleMutation.isPending}>
                     <SelectTrigger className="w-[120px] h-8 text-xs">
                       <SelectValue placeholder="Role" />
                     </SelectTrigger>
@@ -250,7 +262,7 @@ export default function Team() {
                 )}
                 
                 {isCurrentUserOwnerOrAdmin && member.role !== 'owner' && (
-                  <Button variant="outline" size="sm" onClick={() => handleRemoveMember(member.userId)} className="text-destructive hover:bg-destructive/10 border-destructive/20 h-8 px-3">
+                  <Button variant="outline" size="sm" onClick={() => handleRemoveMember(member.userId)} disabled={removeMemberMutation.isPending} className="text-destructive hover:bg-destructive/10 border-destructive/20 h-8 px-3">
                     Remove
                   </Button>
                 )}

@@ -1,29 +1,17 @@
 import { useEffect, useState } from 'react';
-import { NavLink, useNavigate, useParams, Outlet } from 'react-router-dom';
+import { useNavigate, useParams, Outlet } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   Settings, 
   Users, 
-  LogOut,
   KanbanSquare,
   Search,
   Bell,
-  ChevronDown,
-  Plus,
-  Check,
   Inbox
 } from 'lucide-react';
 import { authClient } from '../../lib/auth-client';
 import { useProjectStore } from '../../store/projectStore';
 import { Button } from '../ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '../ui/dropdown-menu';
 import {
   Dialog,
   DialogContent,
@@ -34,6 +22,9 @@ import {
 } from '../ui/dialog';
 import { Input } from '../ui/input';
 import { toast } from 'sonner';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { DesktopSidebar } from './DesktopSidebar';
+import { MobileNavigation } from './MobileNavigation';
 
 declare const __APP_VERSION__: string;
 
@@ -49,15 +40,12 @@ export function AppShell() {
   const navigate = useNavigate();
   const { slug } = useParams();
   const { currentProject, setCurrentProject } = useProjectStore();
-  const [loading, setLoading] = useState(true);
-  const [projects, setProjects] = useState<Project[]>([]);
+  const queryClient = useQueryClient();
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newWorkspaceName, setNewWorkspaceName] = useState('');
-  const [isCreating, setIsCreating] = useState(false);
 
   useEffect(() => {
-    // Check for implicit OAuth linking
     const intent = sessionStorage.getItem('oauth_intent_provider');
     if (intent) {
       sessionStorage.removeItem('oauth_intent_provider');
@@ -66,7 +54,6 @@ export function AppShell() {
           const accounts = res.data || [];
           if (accounts.length > 1) {
             const target = accounts.find((a: any) => a.providerId === intent);
-            // If the account was created in the last 60 seconds
             if (target && new Date(target.createdAt).getTime() > Date.now() - 60000) {
               toast.success("Account Linked", { 
                 description: `We automatically linked your ${intent} account to your existing profile.`,
@@ -86,38 +73,62 @@ export function AppShell() {
   const userId = session?.user?.id;
 
   useEffect(() => {
-    if (isPending) return; // Still loading session
+    if (isPending) return;
     if (!userId) {
       navigate('/login');
-      return;
     }
-    
-    fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include'
-    })
-    .then(res => res.json())
-    .then(data => {
-      if (data.length === 0) {
-        navigate('/onboarding');
-      } else {
-        setProjects(data);
-        const found = data.find((p: Project) => p.slug === slug);
-        if (found) {
-          setCurrentProject(found);
-        } else {
-          // Slug doesn't match any project — redirect to first one
-          setCurrentProject(data[0]);
-          navigate(`/${data[0].slug}/dashboard`, { replace: true });
-        }
+  }, [userId, isPending, navigate]);
+
+  const { data: projects = [], isLoading: isLoadingProjects } = useQuery({
+    queryKey: ['projects'],
+    queryFn: async () => {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include'
+      });
+      if (!res.ok) throw new Error('Failed to fetch projects');
+      return res.json() as Promise<Project[]>;
+    },
+    enabled: !!userId,
+  });
+
+  useEffect(() => {
+    if (!isLoadingProjects && projects.length === 0 && userId) {
+      navigate('/onboarding');
+    } else if (!isLoadingProjects && projects.length > 0) {
+      const found = projects.find((p) => p.slug === slug);
+      if (found && (!currentProject || currentProject.id !== found.id)) {
+        setCurrentProject(found);
+      } else if (!found && slug) {
+        setCurrentProject(projects[0]);
+        navigate(`/${projects[0].slug}/dashboard`, { replace: true });
       }
-      setLoading(false);
-    })
-    .catch(err => {
-      console.error(err);
-      setLoading(false);
-    });
-  }, [userId, isPending, slug, navigate, setCurrentProject]);
+    }
+  }, [isLoadingProjects, projects, slug, navigate, setCurrentProject, userId, currentProject]);
+
+  const createProjectMutation = useMutation({
+    mutationFn: async (name: string) => {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ name })
+      });
+      if (!res.ok) throw new Error('Failed to create project');
+      return res.json();
+    },
+    onSuccess: (newProject) => {
+      queryClient.setQueryData(['projects'], (old: Project[]) => [...(old || []), newProject]);
+      setCurrentProject(newProject);
+      setIsCreateOpen(false);
+      setNewWorkspaceName('');
+      toast.success("Workspace created successfully");
+      navigate(`/${newProject.slug}/dashboard`);
+    },
+    onError: () => {
+      toast.error('Failed to create project');
+    }
+  });
 
   const handleSignOut = async () => {
     await authClient.signOut();
@@ -130,37 +141,13 @@ export function AppShell() {
     navigate(`/${project.slug}/dashboard`);
   };
 
-  const handleCreateProject = async (e: React.FormEvent) => {
+  const handleCreateProject = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newWorkspaceName) return;
-
-    setIsCreating(true);
-    try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ name: newWorkspaceName })
-      });
-      
-      if (!res.ok) throw new Error('Failed to create project');
-      const project = await res.json();
-      
-      setProjects(prev => [...prev, project]);
-      setCurrentProject(project);
-      setIsCreateOpen(false);
-      setNewWorkspaceName('');
-      toast.success("Workspace created successfully");
-      navigate(`/${project.slug}/dashboard`);
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to create project');
-    } finally {
-      setIsCreating(false);
-    }
+    if (!newWorkspaceName.trim()) return;
+    createProjectMutation.mutate(newWorkspaceName);
   };
 
-  if (loading) {
+  if (isPending || (isLoadingProjects && userId)) {
     return <div className="min-h-screen bg-surface-canvas flex items-center justify-center text-foreground font-semibold">Loading Workspace...</div>;
   }
 
@@ -175,130 +162,28 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-surface-canvas flex w-full">
-      {/* Sidebar Navigation */}
-      <aside className="w-[260px] border-r border-border bg-surface-canvas flex flex-col hidden md:flex h-screen sticky top-0">
-        
-        {/* Project Switcher (Radix DropdownMenu) */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-[64px] border-b border-border flex items-center justify-between px-6 cursor-pointer hover:bg-surface-highest transition-colors w-full text-left rounded-none">
-              <div className="flex items-center">
-                <div className="w-8 h-8 rounded bg-primary flex items-center justify-center mr-3 shadow-[0_0_12px_rgba(78,222,163,0.3)]">
-                  <KanbanSquare className="w-5 h-5 text-primary-foreground" />
-                </div>
-                <div className="flex flex-col items-start">
-                  <span className="font-bold text-[14px] text-foreground tracking-tight leading-tight">{currentProject?.name}</span>
-                  <span className="text-[11px] text-secondary-foreground font-medium capitalize">{currentProject?.role}</span>
-                </div>
-              </div>
-              <ChevronDown className="w-4 h-4 text-secondary-foreground" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-[240px]">
-            <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-secondary-foreground font-semibold">
-              Your Workspaces
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {projects.map(project => (
-              <DropdownMenuItem
-                key={project.id}
-                onClick={() => handleSwitchProject(project)}
-                className="flex items-center justify-between cursor-pointer"
-              >
-                <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded bg-primary-container flex items-center justify-center">
-                    <span className="text-[10px] font-bold text-primary">{project.name.charAt(0).toUpperCase()}</span>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-[13px] font-medium">{project.name}</span>
-                    <span className="text-[11px] text-secondary-foreground capitalize">{project.role}</span>
-                  </div>
-                </div>
-                {currentProject?.id === project.id && (
-                  <Check className="w-4 h-4 text-primary" />
-                )}
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => setIsCreateOpen(true)}
-              className="cursor-pointer"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Create New Workspace
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <DesktopSidebar
+        currentProject={currentProject}
+        projects={projects}
+        session={session}
+        navItems={navItems}
+        handleSwitchProject={handleSwitchProject}
+        handleSignOut={handleSignOut}
+        setIsCreateOpen={setIsCreateOpen}
+      />
 
-        {/* Navigation Links */}
-        <nav className="flex-1 px-3 py-6 space-y-1 overflow-y-auto">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.name}
-              to={item.path}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2 rounded-md text-[14px] font-medium transition-all duration-200 ${
-                  isActive
-                    ? 'bg-primary-container text-primary'
-                    : 'text-secondary-foreground hover:bg-surface-highest hover:text-foreground'
-                }`
-              }
-            >
-              <item.icon className="w-[18px] h-[18px]" />
-              {item.name}
-            </NavLink>
-          ))}
-        </nav>
-
-        {/* User Footer */}
-        <div className="p-4 border-t border-border">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="flex justify-start items-center gap-3 px-3 py-2 w-full text-left rounded-md hover:bg-surface-highest transition-colors cursor-pointer h-auto focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-surface-canvas">
-                <div className="w-8 h-8 rounded-full bg-surface-highest border border-border flex shrink-0 items-center justify-center text-[12px] font-bold text-foreground">
-                  {session?.user?.name?.charAt(0).toUpperCase() || 'U'}
-                </div>
-                <div className="flex-1 min-w-0 flex flex-col items-start">
-                  <p className="text-[14px] font-medium text-foreground truncate w-full text-left">
-                    {session?.user?.name || 'User'}
-                  </p>
-                  <p className="text-[12px] text-secondary-foreground truncate w-full text-left">
-                    {session?.user?.email || 'user@example.com'}
-                  </p>
-                </div>
-                <ChevronDown className="w-4 h-4 text-secondary-foreground shrink-0 ml-auto" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-[240px]">
-              <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-secondary-foreground font-semibold">
-                Account
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="cursor-pointer" onClick={() => navigate(`/${currentProject?.slug}/settings/profile`)}>
-                <Settings className="w-4 h-4 mr-2" />
-                Profile Settings
-              </DropdownMenuItem>
-              <DropdownMenuItem className="cursor-pointer text-destructive focus:text-destructive" onClick={handleSignOut}>
-                <LogOut className="w-4 h-4 mr-2" />
-                Sign Out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <div className="px-3 pt-2 pb-1 text-center">
-            <span className="text-[10px] text-secondary-foreground/60 font-mono tracking-wider uppercase select-none">
-              v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'}
-            </span>
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
       <main className="flex-1 flex flex-col min-w-0 bg-surface-canvas">
-        
-        {/* Top Header */}
-        <header className="h-[64px] border-b border-border bg-surface-canvas flex items-center justify-between px-6 sticky top-0 z-10">
-          
-          {/* Left: Global Search */}
+        <header className="h-[64px] border-b border-border bg-surface-canvas flex items-center justify-between px-4 md:px-6 sticky top-0 z-10 gap-4">
+          <MobileNavigation
+            currentProject={currentProject}
+            projects={projects}
+            session={session}
+            navItems={navItems}
+            handleSwitchProject={handleSwitchProject}
+            handleSignOut={handleSignOut}
+            setIsCreateOpen={setIsCreateOpen}
+          />
+
           <div className="flex items-center flex-1">
             <div className="relative w-full max-w-md hidden sm:block">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-secondary-foreground" />
@@ -310,7 +195,6 @@ export function AppShell() {
             </div>
           </div>
 
-          {/* Right: Actions */}
           <div className="flex items-center gap-4">
             <Button variant="ghost" size="icon" className="relative text-secondary-foreground rounded-full hover:bg-surface-highest">
               <Bell className="w-5 h-5" />
@@ -319,15 +203,13 @@ export function AppShell() {
           </div>
         </header>
 
-        {/* Page Content Viewport */}
-        <div className="flex-1 overflow-auto p-6">
+        <div className="flex-1 overflow-auto p-4 md:p-6">
           <div className="w-full h-full">
             <Outlet />
           </div>
         </div>
       </main>
 
-      {/* Create Workspace Dialog */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="bg-surface border-border">
           <DialogHeader>
@@ -352,8 +234,8 @@ export function AppShell() {
               <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={isCreating || !newWorkspaceName.trim()}>
-                {isCreating ? 'Creating...' : 'Create'}
+              <Button type="submit" disabled={createProjectMutation.isPending || !newWorkspaceName.trim()}>
+                {createProjectMutation.isPending ? 'Creating...' : 'Create'}
               </Button>
             </DialogFooter>
           </form>

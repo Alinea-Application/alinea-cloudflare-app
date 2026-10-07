@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useProjectStore } from '../store/projectStore';
 import { Button } from '../components/ui/button';
 import {
@@ -37,64 +38,44 @@ interface BoardType {
 export default function Triage() {
   const { currentProject } = useProjectStore();
   const projectId = currentProject?.id;
-  
-  const [features, setFeatures] = useState<Feature[]>([]);
-  const [boards, setBoards] = useState<BoardType[]>([]);
+  const queryClient = useQueryClient();
   
   const [isApproveOpen, setIsApproveOpen] = useState(false);
   const [selectedFeature, setSelectedFeature] = useState<Feature | null>(null);
   
   const [selectedBoardId, setSelectedBoardId] = useState<string>('');
   const [selectedColumnId, setSelectedColumnId] = useState<string>('');
-  const [isPushing, setIsPushing] = useState(false);
 
-  useEffect(() => {
-    if (projectId) {
-      fetchFeatures();
-      fetchBoards();
-    }
-  }, [projectId]);
-
-  const fetchFeatures = async () => {
-    try {
+  const { data: features = [], isLoading: isLoadingFeatures } = useQuery({
+    queryKey: ['features', projectId, 'trending'],
+    queryFn: async () => {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/api/features?projectId=${projectId}`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        // Only show features in the "Trending" status (the Inbox)
-        setFeatures(data.filter((f: Feature) => f.status === 'Trending'));
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
+      if (!res.ok) throw new Error('Failed to fetch features');
+      const data = await res.json() as Feature[];
+      return data.filter((f) => f.status === 'Trending');
+    },
+    enabled: !!projectId,
+  });
 
-  const fetchBoards = async () => {
-    try {
+  const { data: boards = [] } = useQuery({
+    queryKey: ['boards', projectId],
+    queryFn: async () => {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards?projectId=${projectId}`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setBoards(data);
-        if (data.length > 0) {
-          setSelectedBoardId(data[0].id);
-          if (data[0].columns.length > 0) setSelectedColumnId(data[0].columns[0].id);
-        }
+      if (!res.ok) throw new Error('Failed to fetch boards');
+      const data = await res.json() as BoardType[];
+      if (data.length > 0 && !selectedBoardId) {
+        setSelectedBoardId(data[0].id);
+        if (data[0].columns.length > 0) setSelectedColumnId(data[0].columns[0].id);
       }
-    } catch (e) {
-      console.error(e);
-    }
-  };
+      return data;
+    },
+    enabled: !!projectId,
+  });
 
-  const handleApproveClick = (feature: Feature) => {
-    setSelectedFeature(feature);
-    setIsApproveOpen(true);
-  };
-
-  const handlePushToBoard = async () => {
-    if (!selectedFeature || !selectedBoardId || !selectedColumnId) return;
-    setIsPushing(true);
-
-    try {
-      // 1. Update DB to set status to 'Planned' and assign columnId
+  const pushMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedFeature || !selectedBoardId || !selectedColumnId) throw new Error('Missing selection');
+      
       const res = await fetch(`${import.meta.env.VITE_API_URL}/api/features/${selectedFeature.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -104,7 +85,6 @@ export default function Triage() {
 
       if (!res.ok) throw new Error("Failed to update feature");
 
-      // 2. Connect to the board's Yjs room and push the task
       const doc = new Y.Doc();
       const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8787';
       const wsHost = apiUrl.replace(/^https?:\/\//, '');
@@ -116,7 +96,6 @@ export default function Triage() {
         { party: 'boardserver' }
       );
 
-      // Wait a tiny bit for the connection to establish and sync
       await new Promise(resolve => setTimeout(resolve, 500));
       
       const yTasks = doc.getArray<any>('tasks');
@@ -127,24 +106,33 @@ export default function Triage() {
           title: selectedFeature.title,
           description: selectedFeature.description,
           columnId: selectedColumnId,
-          order: yTasks.length, // Put at bottom
+          order: yTasks.length,
         }]);
       });
 
-      // Cleanup provider
       provider.destroy();
       doc.destroy();
-
+    },
+    onSuccess: () => {
       toast.success("Feature pushed to board!");
       setIsApproveOpen(false);
-      setFeatures(prev => prev.filter(f => f.id !== selectedFeature.id));
-      
-    } catch (e) {
-      console.error(e);
+      queryClient.setQueryData(['features', projectId, 'trending'], (old: Feature[] | undefined) => 
+        old?.filter(f => f.id !== selectedFeature?.id)
+      );
+    },
+    onError: (error) => {
+      console.error(error);
       toast.error("An error occurred while pushing the feature");
-    } finally {
-      setIsPushing(false);
     }
+  });
+
+  const handleApproveClick = (feature: Feature) => {
+    setSelectedFeature(feature);
+    setIsApproveOpen(true);
+  };
+
+  const handlePushToBoard = () => {
+    pushMutation.mutate();
   };
 
   if (!currentProject) return null;
@@ -161,7 +149,11 @@ export default function Triage() {
       </div>
 
       <div className="flex flex-col gap-4">
-        {features.length === 0 ? (
+        {isLoadingFeatures ? (
+          <div className="flex justify-center p-8">
+            <span className="text-secondary-foreground">Loading inbox...</span>
+          </div>
+        ) : features.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 bg-surface border border-dashed border-border rounded-xl">
             <Check className="w-12 h-12 text-emerald-500 mb-4 opacity-50" />
             <h2 className="text-lg font-medium text-foreground">Inbox Zero</h2>
@@ -247,8 +239,8 @@ export default function Triage() {
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsApproveOpen(false)}>Cancel</Button>
-            <Button onClick={handlePushToBoard} disabled={isPushing || !selectedBoardId || !selectedColumnId}>
-              {isPushing ? 'Pushing...' : 'Push to Board'}
+            <Button onClick={handlePushToBoard} disabled={pushMutation.isPending || !selectedBoardId || !selectedColumnId}>
+              {pushMutation.isPending ? 'Pushing...' : 'Push to Board'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useProjectStore } from '../store/projectStore';
 import * as Y from 'yjs';
 import YPartyKitProvider from 'y-partyserver/provider';
@@ -50,11 +51,10 @@ interface BoardType {
 export default function Board() {
   const { currentProject } = useProjectStore();
   const projectId = currentProject?.id;
+  const queryClient = useQueryClient();
   
-  const [boards, setBoards] = useState<BoardType[]>([]);
   const [selectedBoard, setSelectedBoard] = useState<BoardType | null>(null);
   
-  const [isLoading, setIsLoading] = useState(true);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [connected, setConnected] = useState(false);
   const [peerCount, setPeerCount] = useState(0);
@@ -91,34 +91,24 @@ export default function Board() {
     selectedBoardRef.current = selectedBoard;
   }, [selectedBoard]);
 
-  // Fetch Boards
-  const fetchBoards = useCallback(async () => {
-    if (!projectId) return;
-    setIsLoading(true);
-    try {
+  const { data: boards = [], isLoading } = useQuery({
+    queryKey: ['boards', projectId],
+    queryFn: async () => {
       const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards?projectId=${projectId}`, {
         credentials: 'include'
       });
-      if (res.ok) {
-        const data = await res.json();
-        setBoards(data);
-        if (data.length > 0 && !selectedBoard) {
-          setSelectedBoard(data[0]);
-        } else if (selectedBoard) {
-          const updated = data.find((b: BoardType) => b.id === selectedBoard.id);
-          if (updated) setSelectedBoard(updated);
-        }
+      if (!res.ok) throw new Error('Failed to fetch boards');
+      const data = await res.json() as BoardType[];
+      if (data.length > 0 && !selectedBoard) {
+        setSelectedBoard(data[0]);
+      } else if (selectedBoard) {
+        const updated = data.find((b: BoardType) => b.id === selectedBoard.id);
+        if (updated) setSelectedBoard(updated);
       }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [projectId, selectedBoard?.id]);
-
-  useEffect(() => {
-    fetchBoards();
-  }, [projectId]);
+      return data;
+    },
+    enabled: !!projectId,
+  });
 
   // Connect to Yjs for the selected board
   useEffect(() => {
@@ -285,45 +275,58 @@ export default function Board() {
     }
   };
 
-  const handleCreateBoard = async () => {
-    if (!newBoardName.trim() || !projectId) return;
-    try {
+  const createBoardMutation = useMutation({
+    mutationFn: async (name: string) => {
       const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ name: newBoardName, projectId })
+        body: JSON.stringify({ name, projectId })
       });
-      if (res.ok) {
-        const board = await res.json();
-        setBoards([...boards, board]);
-        setSelectedBoard(board);
-        setNewBoardName('');
-        setIsAddBoardOpen(false);
-      }
-    } catch (e) {
+      if (!res.ok) throw new Error("Failed to create board");
+      return res.json() as Promise<BoardType>;
+    },
+    onSuccess: (board) => {
+      queryClient.setQueryData(['boards', projectId], (old: BoardType[] | undefined) => [...(old || []), board]);
+      setSelectedBoard(board);
+      setNewBoardName('');
+      setIsAddBoardOpen(false);
+      toast.success("Board created");
+    },
+    onError: () => {
       toast.error("Failed to create board");
     }
+  });
+
+  const handleCreateBoard = () => {
+    if (!newBoardName.trim() || !projectId) return;
+    createBoardMutation.mutate(newBoardName);
   };
 
-  const handleDeleteBoard = async () => {
-    if (!selectedBoard) return;
-    try {
+  const deleteBoardMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedBoard) throw new Error("No board selected");
       const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards/${selectedBoard.id}`, {
         method: 'DELETE',
         credentials: 'include'
       });
-      if (res.ok) {
-        toast.success("Board deleted");
-        const remaining = boards.filter(b => b.id !== selectedBoard.id);
-        setBoards(remaining);
-        setSelectedBoard(remaining.length > 0 ? remaining[0] : null);
-      } else {
-        toast.error("Failed to delete board");
-      }
-    } catch (e) {
+      if (!res.ok) throw new Error("Failed to delete board");
+      return selectedBoard.id;
+    },
+    onSuccess: (deletedId) => {
+      toast.success("Board deleted");
+      const remaining = boards.filter(b => b.id !== deletedId);
+      queryClient.setQueryData(['boards', projectId], remaining);
+      setSelectedBoard(remaining.length > 0 ? remaining[0] : null);
+    },
+    onError: () => {
       toast.error("Failed to delete board");
     }
+  });
+
+  const handleDeleteBoard = () => {
+    if (!selectedBoard) return;
+    deleteBoardMutation.mutate();
   };
 
   const createColumn = async (name: string) => {
