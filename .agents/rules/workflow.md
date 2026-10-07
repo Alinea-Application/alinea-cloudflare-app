@@ -34,6 +34,7 @@ To ensure efficiency and consistency, always follow this workflow when implement
    - For critical workflows, write Playwright E2E tests in the `e2e/` folder.
    - Run tests locally with `npx playwright test` to verify behavior against the local Cloudflare stack.
 
-7. **Verify & Push (Husky Hooks)**:
+7. **Verify, Migrate & Push (Husky Hooks)**:
    - Run `npm run build --workspace client` to verify there are no TypeScript or build errors.
+   - **Production Migrations**: We DO NOT automate D1 migrations in CI. If you modified the database schema, you must run `npx wrangler d1 migrations apply alinea_db --remote -c server/wrangler.toml` manually to apply changes to production before pushing.
    - When you `git push`, **Husky** will automatically intercept the push and run the Playwright E2E suite locally. The push will only succeed if the tests pass, preventing broken code from hitting Cloudflare and consuming cloud resources.
