@@ -53,73 +53,99 @@ import * as schema from "./db/schema";
 import { eq, asc } from "drizzle-orm";
 
 
-// Our new real-time BoardServer for CRDT state
+// Our real-time BoardServer for CRDT state
 export class BoardServer extends YjsDocument<any> {
   async onLoad() {
-    // Load the document state from the Durable Object's built-in storage
+    // Load the document state from the Durable Object's built-in storage.
+    // Note: this.name cannot be accessed in onLoad because it runs in the constructor
+    // before routePartykitRequest calls setName.
     const state = await this.ctx.storage.get("yjs_state");
     if (state instanceof Uint8Array) {
       applyUpdate(this.document, state);
     }
-    
-    // Seed columns from D1 Database if Yjs columns array is empty
-    const yCols = this.document.getArray('columns');
-    if (yCols.length === 0) {
-      const boardId = this.name.replace('board-', '');
-      const db = drizzle(this.env.DB, { schema });
-      const cols = await db.select().from(schema.columns).where(eq(schema.columns.boardId, boardId)).orderBy(asc(schema.columns.order));
-      if (cols.length > 0) {
+  }
+
+  async onConnect(conn: any, ctx: any) {
+    try {
+      const yCols = this.document.getArray('columns');
+      const rawCols = yCols.toJSON() as any[];
+      const validCols = rawCols.filter(c => c && c.id && typeof c.name === 'string');
+
+      // If yCols is empty or has corrupted entries (missing id or name), seed from D1
+      if (validCols.length === 0 || rawCols.length !== validCols.length) {
+        const boardId = this.name.replace('board-', '');
+        const db = drizzle(this.env.DB, { schema });
+        let cols = await db.select().from(schema.columns).where(eq(schema.columns.boardId, boardId)).orderBy(asc(schema.columns.order));
+        
+        if (cols.length === 0) {
+          // If DB also has no columns, seed default columns
+          cols = [
+            { id: crypto.randomUUID(), boardId, name: 'To Do', order: 0, color: 'text-foreground bg-surface border-border' },
+            { id: crypto.randomUUID(), boardId, name: 'In Progress', order: 1, color: 'text-primary bg-primary/10 border-primary/20' },
+            { id: crypto.randomUUID(), boardId, name: 'Done', order: 2, color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20' }
+          ];
+          await db.insert(schema.columns).values(cols);
+        }
+
         this.document.transact(() => {
+          if (yCols.length > 0) {
+            yCols.delete(0, yCols.length);
+          }
           yCols.insert(0, cols);
         });
         const newState = encodeStateAsUpdate(this.document);
         await this.ctx.storage.put("yjs_state", newState);
       }
+    } catch (err) {
+      console.error("Error seeding columns in onConnect:", err);
     }
+
+    return super.onConnect(conn, ctx);
   }
 
   async onSave() {
-    // Save the document state to the Durable Object's built-in storage
-    const state = encodeStateAsUpdate(this.document);
-    await this.ctx.storage.put("yjs_state", state);
-    
-    // Sync columns back to D1 Database
-    const boardId = this.name.replace('board-', '');
-    const db = drizzle(this.env.DB, { schema });
-    const yCols = this.document.getArray('columns').toJSON();
-    
-    // Sync columns to D1 database
-    for (const col of yCols) {
-      const existing = await db.select().from(schema.columns).where(eq(schema.columns.id, col.id)).get();
-      if (existing) {
-        await db.update(schema.columns).set({
-          name: col.name,
-          order: col.order,
-          color: col.color
-        }).where(eq(schema.columns.id, col.id));
-      } else {
-        await db.insert(schema.columns).values({
-          id: col.id,
-          boardId: boardId,
-          name: col.name,
-          order: col.order,
-          color: col.color
-        });
+    try {
+      // Save the document state to the Durable Object's built-in storage
+      const state = encodeStateAsUpdate(this.document);
+      await this.ctx.storage.put("yjs_state", state);
+      
+      const boardId = this.name.replace('board-', '');
+      const db = drizzle(this.env.DB, { schema });
+      const rawCols = this.document.getArray('columns').toJSON() as any[];
+      const yCols = rawCols.filter(c => c && c.id && typeof c.name === 'string');
+      
+      // Sync valid columns to D1 database
+      for (const col of yCols) {
+        const existing = await db.select().from(schema.columns).where(eq(schema.columns.id, col.id)).get();
+        if (existing) {
+          await db.update(schema.columns).set({
+            name: col.name,
+            order: col.order,
+            color: col.color || 'text-foreground bg-surface border-border'
+          }).where(eq(schema.columns.id, col.id));
+        } else {
+          await db.insert(schema.columns).values({
+            id: col.id,
+            boardId: boardId,
+            name: col.name,
+            order: col.order,
+            color: col.color || 'text-foreground bg-surface border-border'
+          });
+        }
       }
-    }
-    
-    // Delete any columns in DB that are no longer in Yjs
-    const dbCols = await db.select().from(schema.columns).where(eq(schema.columns.boardId, boardId));
-    for (const dbCol of dbCols) {
-      if (!yCols.find((c: any) => c.id === dbCol.id)) {
-        await db.delete(schema.columns).where(eq(schema.columns.id, dbCol.id));
+      
+      // Delete any columns in DB that are no longer in Yjs (only if yCols is non-empty)
+      if (yCols.length > 0) {
+        const dbCols = await db.select().from(schema.columns).where(eq(schema.columns.boardId, boardId));
+        for (const dbCol of dbCols) {
+          if (!yCols.find((c: any) => c.id === dbCol.id)) {
+            await db.delete(schema.columns).where(eq(schema.columns.id, dbCol.id));
+          }
+        }
       }
+    } catch (err) {
+      console.error("Error in onSave:", err);
     }
-  }
-
-  async onConnect(conn: any, ctx: any) {
-    // We can add auth checks here in the future
-    return super.onConnect(conn, ctx);
   }
 }
 

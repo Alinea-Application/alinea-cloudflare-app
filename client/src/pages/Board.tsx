@@ -81,13 +81,18 @@ export default function Board() {
   
   const ydocRef = useRef<Y.Doc | null>(null);
   const providerRef = useRef<YPartyKitProvider | null>(null);
+  const selectedBoardRef = useRef<BoardType | null>(selectedBoard);
+
+  useEffect(() => {
+    selectedBoardRef.current = selectedBoard;
+  }, [selectedBoard]);
 
   // Fetch Boards
   const fetchBoards = useCallback(async () => {
     if (!projectId) return;
     setIsLoading(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards?projectId=${projectId}`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards?projectId=${projectId}`, {
         credentials: 'include'
       });
       if (res.ok) {
@@ -105,7 +110,7 @@ export default function Board() {
     } finally {
       setIsLoading(false);
     }
-  }, [projectId, selectedBoard]);
+  }, [projectId, selectedBoard?.id]);
 
   useEffect(() => {
     fetchBoards();
@@ -128,8 +133,12 @@ export default function Board() {
 
     ydocRef.current = doc;
     providerRef.current = provider;
+    
+    // Set initial state since provider might already be connected or connecting
+    setConnected(provider.wsconnected);
 
     provider.on('status', (event: { status: string }) => {
+      console.log('[Board] Yjs Connection Status:', event.status);
       setConnected(event.status === 'connected');
     });
 
@@ -137,18 +146,23 @@ export default function Board() {
       setPeerCount(provider.awareness.getStates().size);
     });
 
-
     const yTasks = doc.getArray<Task>('tasks');
     const yCols = doc.getArray<any>('columns');
     
     const syncFromYjs = () => {
-      setTasks(yTasks.toJSON() as Task[]);
+      const rawTasks = yTasks.toJSON() as Task[];
+      const validTasks = rawTasks.filter(t => t && t.id && typeof t.title === 'string');
+      setTasks(validTasks);
     };
     
     const syncColsFromYjs = () => {
-      const cols = yCols.toJSON() as any[];
-      if (cols.length > 0) {
-        setSelectedBoard(prev => prev ? { ...prev, columns: cols.sort((a, b) => a.order - b.order) } : null);
+      const rawCols = yCols.toJSON() as any[];
+      const validCols = rawCols.filter(c => c && c.id && typeof c.name === 'string');
+      if (validCols.length > 0) {
+        setSelectedBoard(prev => prev ? {
+          ...prev,
+          columns: validCols.sort((a, b) => a.order - b.order)
+        } : null);
       }
     };
 
@@ -159,6 +173,23 @@ export default function Board() {
     syncFromYjs();
     syncColsFromYjs();
 
+    provider.on('sync', (isSynced: boolean) => {
+      if (isSynced) {
+        const rawCols = yCols.toJSON() as any[];
+        const validCols = rawCols.filter(c => c && c.id && typeof c.name === 'string');
+        if (validCols.length > 0) {
+          setSelectedBoard(prev => prev ? {
+            ...prev,
+            columns: validCols.sort((a, b) => a.order - b.order)
+          } : null);
+        } else if (selectedBoardRef.current && selectedBoardRef.current.columns.length > 0) {
+          // If Yjs columns is empty after sync, seed from the board's existing columns
+          doc.transact(() => {
+            yCols.insert(0, selectedBoardRef.current!.columns);
+          });
+        }
+      }
+    });
 
     return () => {
       provider.destroy();
@@ -174,21 +205,41 @@ export default function Board() {
     if (source.droppableId === destination.droppableId && source.index === destination.index) return;
 
     if (type === 'column') {
-      // Reorder columns via Yjs
-      if (!selectedBoard || !ydocRef.current) return;
-      const doc = ydocRef.current;
-      const yCols = doc.getArray<any>('columns');
-      const colsArray = yCols.toJSON() as any[];
-      colsArray.sort((a, b) => a.order - b.order);
-      
-      const [removed] = colsArray.splice(source.index, 1);
-      colsArray.splice(destination.index, 0, removed);
-      
-      doc.transact(() => {
-        yCols.delete(0, yCols.length);
-        const updatedCols = colsArray.map((c, i) => ({ ...c, order: i }));
-        yCols.insert(0, updatedCols);
-      });
+      if (!selectedBoard) return;
+      const currentCols = [...selectedBoard.columns].sort((a, b) => a.order - b.order);
+      if (source.index < 0 || source.index >= currentCols.length) return;
+      if (destination.index < 0 || destination.index >= currentCols.length) return;
+
+      const [removed] = currentCols.splice(source.index, 1);
+      if (!removed) return;
+      currentCols.splice(destination.index, 0, removed);
+
+      const updatedCols = currentCols.map((c, i) => ({ ...c, order: i }));
+
+      // Optimistic UI update
+      setSelectedBoard(prev => prev ? { ...prev, columns: updatedCols } : null);
+
+      // Yjs update
+      if (ydocRef.current) {
+        const doc = ydocRef.current;
+        const yCols = doc.getArray<any>('columns');
+        doc.transact(() => {
+          yCols.delete(0, yCols.length);
+          yCols.insert(0, updatedCols);
+        });
+      }
+
+      // Persist to SQLite D1
+      try {
+        await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards/${selectedBoard.id}/columns/reorder`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(updatedCols.map(c => ({ id: c.id, order: c.order })))
+        });
+      } catch (e) {
+        console.error("Failed to reorder columns in DB:", e);
+      }
       return;
     }
 
@@ -223,7 +274,7 @@ export default function Board() {
   const handleCreateBoard = async () => {
     if (!newBoardName.trim() || !projectId) return;
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -241,63 +292,113 @@ export default function Board() {
     }
   };
 
+  const createColumn = async (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed || !selectedBoard) return false;
+
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards/${selectedBoard.id}/columns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ name: trimmed })
+      });
+
+      if (res.ok) {
+        const col: Column = await res.json();
+        
+        // Optimistically update React state
+        setSelectedBoard(prev => {
+          if (!prev) return null;
+          const exists = prev.columns.some(c => c.id === col.id);
+          if (exists) return prev;
+          return { ...prev, columns: [...prev.columns, col].sort((a, b) => a.order - b.order) };
+        });
+
+        // Sync to Yjs
+        if (ydocRef.current) {
+          const doc = ydocRef.current;
+          const yCols = doc.getArray<any>('columns');
+          const colsArray = yCols.toJSON() as any[];
+          
+          doc.transact(() => {
+            if (colsArray.length === 0 && selectedBoard.columns.length > 0) {
+              const fullCols = [...selectedBoard.columns, col].map((c, i) => ({ ...c, order: i }));
+              yCols.insert(0, fullCols);
+            } else {
+              const alreadyExists = colsArray.some(c => c && c.id === col.id);
+              if (!alreadyExists) {
+                yCols.push([col]);
+              }
+            }
+          });
+        }
+        return true;
+      } else {
+        toast.error("Failed to create column");
+      }
+    } catch (e) {
+      console.error(e);
+      toast.error("Failed to create column");
+    }
+    return false;
+  };
+
   const handleCreateColumn = async () => {
-    if (!newColumnName.trim() || !selectedBoard || !ydocRef.current) return;
-    const doc = ydocRef.current;
-    const yCols = doc.getArray<any>('columns');
-    const colsArray = yCols.toJSON() as any[];
-    
-    const newOrder = colsArray.length > 0 ? Math.max(...colsArray.map(c => c.order)) + 1 : 0;
-    
-    yCols.push([{
-      id: crypto.randomUUID(),
-      boardId: selectedBoard.id,
-      name: newColumnName,
-      order: newOrder,
-      color: 'text-foreground bg-surface border-border'
-    }]);
-    
-    setNewColumnName('');
-    setIsAddColumnOpen(false);
+    const success = await createColumn(newColumnName);
+    if (success) {
+      setNewColumnName('');
+      setIsAddColumnOpen(false);
+    }
   };
 
   const handleInlineCreateColumn = async () => {
-    if (!inlineColumnName.trim() || !selectedBoard) {
+    if (!inlineColumnName.trim()) {
       setIsInlineAddingColumn(false);
       setInlineColumnName('');
       return;
     }
-    try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards/${selectedBoard.id}/columns`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ name: inlineColumnName.trim() })
-      });
-      if (res.ok) {
-        const col = await res.json();
-        setSelectedBoard({ ...selectedBoard, columns: [...selectedBoard.columns, col] });
-        setInlineColumnName('');
-        // Keep it open to add more!
-      }
-    } catch (e) {
-      toast.error("Failed to create column");
+    const success = await createColumn(inlineColumnName);
+    if (success) {
+      setInlineColumnName('');
     }
   };
 
   const handleDeleteColumn = async (columnId: string) => {
     if (!selectedBoard) return;
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/boards/columns/${columnId}`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards/columns/${columnId}`, {
         method: 'DELETE',
         credentials: 'include'
       });
       if (res.ok) {
-        setSelectedBoard({
-          ...selectedBoard,
-          columns: selectedBoard.columns.filter(c => c.id !== columnId)
-        });
+        setSelectedBoard(prev => prev ? {
+          ...prev,
+          columns: prev.columns.filter(c => c.id !== columnId)
+        } : null);
+
+        if (ydocRef.current) {
+          const doc = ydocRef.current;
+          const yCols = doc.getArray<any>('columns');
+          const cols = yCols.toJSON() as any[];
+          const idx = cols.findIndex(c => c && c.id === columnId);
+          const yTasks = doc.getArray<Task>('tasks');
+          const taskArray = yTasks.toJSON() as Task[];
+
+          doc.transact(() => {
+            if (idx !== -1) {
+              yCols.delete(idx, 1);
+            }
+            for (let i = taskArray.length - 1; i >= 0; i--) {
+              if (taskArray[i].columnId === columnId) {
+                yTasks.delete(i, 1);
+              }
+            }
+          });
+        }
         toast.success("Column deleted");
+      } else {
+        toast.error("Failed to delete column");
       }
     } catch (e) {
       toast.error("Failed to delete column");
@@ -390,6 +491,11 @@ export default function Board() {
             <Button variant="outline" size="sm" onClick={() => setIsAddBoardOpen(true)} className="h-8 text-xs">
               <Plus className="w-3 h-3 mr-1" /> New Board
             </Button>
+            {selectedBoard && (
+              <Button variant="outline" size="sm" onClick={() => setIsAddColumnOpen(true)} className="h-8 text-xs">
+                <Plus className="w-3 h-3 mr-1" /> New Column
+              </Button>
+            )}
           </div>
           <p className="text-[14px] text-secondary-foreground mt-1">
             Real-time collaborative board for <span className="font-semibold text-foreground">{currentProject.name}</span>.

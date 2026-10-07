@@ -26,17 +26,27 @@ boardsRouter.get('/', async (c) => {
   
   let allColumns: any[] = [];
   if (boardIds.length > 0) {
-    // SQLite doesn't natively support IN with large arrays cleanly in drizzle sometimes, 
-    // but for a small number of boards it's fine. We'll just fetch all columns for the boards.
-    // Actually, we can just fetch all columns and filter by boardIds in memory, or use IN.
     allColumns = await db.select().from(schema.columns).orderBy(asc(schema.columns.order));
     allColumns = allColumns.filter(c => boardIds.includes(c.boardId));
   }
 
-  const result = allBoards.map(b => ({
-    ...b,
-    columns: allColumns.filter(c => c.boardId === b.id).sort((x, y) => x.order - y.order)
-  }));
+  const result = [];
+  for (const b of allBoards) {
+    let boardCols = allColumns.filter(c => c.boardId === b.id).sort((x, y) => x.order - y.order);
+    if (boardCols.length === 0) {
+      const defaultCols = [
+        { id: crypto.randomUUID(), boardId: b.id, name: 'To Do', order: 0, color: 'text-foreground bg-surface border-border' },
+        { id: crypto.randomUUID(), boardId, name: 'In Progress', order: 1, color: 'text-primary bg-primary/10 border-primary/20' },
+        { id: crypto.randomUUID(), boardId, name: 'Done', order: 2, color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20' }
+      ];
+      await db.insert(schema.columns).values(defaultCols);
+      boardCols = defaultCols;
+    }
+    result.push({
+      ...b,
+      columns: boardCols
+    });
+  }
 
   return c.json(result);
 });

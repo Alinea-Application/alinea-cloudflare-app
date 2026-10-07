@@ -83,9 +83,11 @@ export function AppShell() {
     }
   }, []);
 
+  const userId = session?.user?.id;
+
   useEffect(() => {
     if (isPending) return; // Still loading session
-    if (!session) {
+    if (!userId) {
       navigate('/login');
       return;
     }
@@ -115,7 +117,7 @@ export function AppShell() {
       console.error(err);
       setLoading(false);
     });
-  }, [session, slug, navigate, setCurrentProject]);
+  }, [userId, isPending, slug, navigate, setCurrentProject]);
 
   const handleSignOut = async () => {
     await authClient.signOut();
