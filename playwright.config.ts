@@ -21,7 +21,10 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: { 
+        ...devices['Desktop Chrome'],
+        channel: 'chrome' // Falls back to your local Google Chrome
+      },
     },
     // You can add 'firefox' and 'webkit' here later if needed
   ],
