@@ -41,7 +41,13 @@ This project uses npm workspaces to manage both the client and server in a singl
 npm install
 ```
 
-### 2. Database Setup (Local)
+### 2. Install Playwright Browsers (For Local Testing)
+Because we run End-to-End tests locally via a `git push` hook, you must download the Playwright browser binaries once on your machine:
+```bash
+npx playwright install chromium
+```
+
+### 3. Database Setup (Local)
 Because this app uses Cloudflare D1 (a serverless SQL database), you need to initialize your local testing database before running the app for the first time.
 
 When you change your database schema (like adding a new table for "Tasks"), you create a "migration" file. You must apply these migrations to your local database so it builds the correct tables.
@@ -52,7 +58,7 @@ npx wrangler d1 migrations apply alinea_db --local -c server/wrangler.toml
 ```
 > **Note on Production Deployments:** We do NOT automate database migrations in our CI/CD pipeline to prevent accidental data loss. When you are ready to deploy database schema changes to production, you must manually run the remote migration from your terminal BEFORE pushing your code: `npx wrangler d1 migrations apply alinea_db --remote -c server/wrangler.toml`
 
-### 3. Run the Development Servers
+### 4. Run the Development Servers
 You can start both the Vite frontend and the Hono backend simultaneously from the root directory:
 ```bash
 npm run dev
