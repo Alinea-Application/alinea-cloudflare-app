@@ -78,6 +78,10 @@ export default function Board() {
   const [addToColumn, setAddToColumn] = useState('');
   const [newBoardName, setNewBoardName] = useState('');
   const [newColumnName, setNewColumnName] = useState('');
+
+  // Column Renaming State
+  const [editingColumnId, setEditingColumnId] = useState<string | null>(null);
+  const [editColumnName, setEditColumnName] = useState('');
   
   const ydocRef = useRef<Y.Doc | null>(null);
   const providerRef = useRef<YPartyKitProvider | null>(null);
@@ -415,6 +419,59 @@ export default function Board() {
     }
   };
 
+  const handleRenameColumn = async (columnId: string) => {
+    if (!editColumnName.trim() || !selectedBoard) {
+      setEditingColumnId(null);
+      return;
+    }
+
+    const newName = editColumnName.trim();
+    const currentColumn = selectedBoard.columns.find(c => c.id === columnId);
+    
+    if (currentColumn?.name === newName) {
+      setEditingColumnId(null);
+      return;
+    }
+
+    // Optimistic UI update
+    setSelectedBoard(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        columns: prev.columns.map(c => c.id === columnId ? { ...c, name: newName } : c)
+      };
+    });
+    
+    // Sync to Yjs
+    if (ydocRef.current) {
+      const doc = ydocRef.current;
+      const yCols = doc.getArray<any>('columns');
+      const colsArray = yCols.toJSON() as any[];
+      const idx = colsArray.findIndex(c => c && c.id === columnId);
+      if (idx !== -1) {
+        doc.transact(() => {
+          const updatedCol = { ...colsArray[idx], name: newName };
+          yCols.delete(idx, 1);
+          yCols.insert(idx, [updatedCol]);
+        });
+      }
+    }
+
+    setEditingColumnId(null);
+
+    // Save to DB
+    try {
+      await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards/columns/${columnId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ name: newName })
+      });
+    } catch (e) {
+      toast.error('Failed to rename column in database');
+    }
+  };
+
   const handleDeleteTask = (taskId: string) => {
     if (!ydocRef.current) return;
     const doc = ydocRef.current;
@@ -575,12 +632,34 @@ export default function Board() {
                             {...provided.dragHandleProps}
                             className="p-4 border-b border-border flex items-center justify-between group cursor-grab active:cursor-grabbing bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset rounded-t-xl"
                           >
-                            <div className="flex items-center gap-2">
-                              <GripHorizontal className="w-4 h-4 text-secondary-foreground opacity-50 group-hover:opacity-100 transition-opacity" />
-                              <h3 className="font-semibold text-[14px] text-foreground">{column.name}</h3>
-                              <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${column.color}`}>
-                                {columnTasks.length}
-                              </span>
+                            <div className="flex items-center gap-2 flex-1 min-w-0" onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              setEditingColumnId(column.id);
+                              setEditColumnName(column.name);
+                            }}>
+                              <GripHorizontal className="w-4 h-4 shrink-0 text-secondary-foreground opacity-50 group-hover:opacity-100 transition-opacity" />
+                              
+                              {editingColumnId === column.id ? (
+                                <Input 
+                                  autoFocus
+                                  value={editColumnName}
+                                  onChange={(e) => setEditColumnName(e.target.value)}
+                                  onBlur={() => handleRenameColumn(column.id)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleRenameColumn(column.id);
+                                    if (e.key === 'Escape') setEditingColumnId(null);
+                                  }}
+                                  className="h-7 text-[14px] font-semibold bg-surface px-2 w-full max-w-[200px]"
+                                />
+                              ) : (
+                                <h3 className="font-semibold text-[14px] text-foreground truncate cursor-text select-none" title="Double click to rename">{column.name}</h3>
+                              )}
+
+                              {(!editingColumnId || editingColumnId !== column.id) && (
+                                <span className={`shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full border ${column.color}`}>
+                                  {columnTasks.length}
+                                </span>
+                              )}
                             </div>
                             <div className="flex items-center">
                               <Button 
