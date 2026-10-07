@@ -321,7 +321,7 @@ export function AppShell() {
 
         {/* Page Content Viewport */}
         <div className="flex-1 overflow-auto p-6">
-          <div className="max-w-[1400px] mx-auto w-full">
+          <div className="w-full h-full">
             <Outlet />
           </div>
         </div>

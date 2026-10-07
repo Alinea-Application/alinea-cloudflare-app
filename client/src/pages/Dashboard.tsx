@@ -16,7 +16,7 @@ export function Dashboard() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-5xl mx-auto">
       <div>
         <h2 className="text-2xl font-bold text-foreground tracking-tight">Overview</h2>
         <p className="text-secondary-foreground text-[14px]">
