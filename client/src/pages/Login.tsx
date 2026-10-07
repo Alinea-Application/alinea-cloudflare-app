@@ -69,8 +69,9 @@ export function Login() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {isSignUp && (
             <div>
-              <label className="block text-[12px] font-medium text-secondary-foreground mb-1 tracking-[0.01em]">Name</label>
+              <label htmlFor="name" className="block text-[12px] font-medium text-secondary-foreground mb-1 tracking-[0.01em]">Name</label>
               <Input
+                id="name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -79,8 +80,9 @@ export function Login() {
             </div>
           )}
           <div>
-            <label className="block text-[12px] font-medium text-secondary-foreground mb-1 tracking-[0.01em]">Email</label>
+            <label htmlFor="email" className="block text-[12px] font-medium text-secondary-foreground mb-1 tracking-[0.01em]">Email</label>
             <Input
+              id="email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -88,8 +90,9 @@ export function Login() {
             />
           </div>
           <div>
-            <label className="block text-[12px] font-medium text-secondary-foreground mb-1 tracking-[0.01em]">Password</label>
+            <label htmlFor="password" className="block text-[12px] font-medium text-secondary-foreground mb-1 tracking-[0.01em]">Password</label>
             <Input
+              id="password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
