@@ -50,6 +50,7 @@ Run this command from the root folder to build your local database:
 ```bash
 npx wrangler d1 migrations apply alinea_db --local -c server/wrangler.toml
 ```
+> **Note on Production:** You do not need to run this command for the live production database. Our GitHub Action (`deploy.yml`) is configured to automatically run remote migrations (`--remote --auto-approve`) whenever you push to `main`!
 
 ### 3. Run the Development Servers
 You can start both the Vite frontend and the Hono backend simultaneously from the root directory:

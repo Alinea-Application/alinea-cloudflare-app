@@ -43,6 +43,14 @@ jobs:
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy client/dist --project-name alinea-cloudflare-app-client
 
+      - name: Apply D1 Migrations to Production
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: 'server'
+          command: d1 migrations apply alinea_db --remote --auto-approve
+
       - name: Deploy Server to Cloudflare Workers
         uses: cloudflare/wrangler-action@v3
         with:
