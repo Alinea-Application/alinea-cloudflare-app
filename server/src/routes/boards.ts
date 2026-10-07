@@ -145,3 +145,16 @@ boardsRouter.delete('/columns/:columnId', async (c) => {
   await db.delete(schema.columns).where(eq(schema.columns.id, columnId));
   return c.json({ success: true });
 });
+
+// Delete a board
+boardsRouter.delete('/:boardId', async (c) => {
+  const db = drizzle(c.env.DB, { schema });
+  const boardId = c.req.param('boardId');
+
+  // Thanks to { onDelete: 'cascade' } in schema, this will also delete columns and tasks for this board if properly configured
+  // Note: tasks reference columns and sprints, not board directly, but columns are cascading!
+  // Wait, tasks reference projectId and columnId. If column is deleted, task columnId is set to null (schema: { onDelete: 'set null' }).
+  // If we delete a board, its columns are deleted, and its tasks become orphaned in the project backlog. This is standard behavior.
+  await db.delete(schema.boards).where(eq(schema.boards.id, boardId));
+  return c.json({ success: true });
+});

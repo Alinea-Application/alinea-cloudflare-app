@@ -23,7 +23,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
 import { Skeleton } from '../components/ui/skeleton';
-import { Plus, GripVertical, Users, GripHorizontal, KanbanSquare, MoreHorizontal, MoreVertical, Trash2 } from 'lucide-react';
+import { Plus, GripVertical, Users, GripHorizontal, KanbanSquare, MoreHorizontal, MoreVertical, Trash2, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface Task {
@@ -306,6 +306,26 @@ export default function Board() {
     }
   };
 
+  const handleDeleteBoard = async () => {
+    if (!selectedBoard) return;
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards/${selectedBoard.id}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      if (res.ok) {
+        toast.success("Board deleted");
+        const remaining = boards.filter(b => b.id !== selectedBoard.id);
+        setBoards(remaining);
+        setSelectedBoard(remaining.length > 0 ? remaining[0] : null);
+      } else {
+        toast.error("Failed to delete board");
+      }
+    } catch (e) {
+      toast.error("Failed to delete board");
+    }
+  };
+
   const createColumn = async (name: string) => {
     const trimmed = name.trim();
     if (!trimmed || !selectedBoard) return false;
@@ -559,9 +579,31 @@ export default function Board() {
               <Plus className="w-3 h-3 mr-1" /> New Board
             </Button>
             {selectedBoard && (
-              <Button variant="outline" size="sm" onClick={() => setIsAddColumnOpen(true)} className="h-8 text-xs">
-                <Plus className="w-3 h-3 mr-1" /> New Column
-              </Button>
+              <>
+                <Button variant="outline" size="sm" onClick={() => setIsAddColumnOpen(true)} className="h-8 text-xs">
+                  <Plus className="w-3 h-3 mr-1" /> New Column
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon" className="h-8 w-8 text-secondary-foreground hover:text-foreground">
+                      <Settings className="w-4 h-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem 
+                      className="text-destructive focus:text-destructive cursor-pointer"
+                      onClick={() => {
+                        if (confirm(`Are you sure you want to delete the board "${selectedBoard.name}"? This action cannot be undone.`)) {
+                          handleDeleteBoard();
+                        }
+                      }}
+                    >
+                      <Trash2 className="w-4 h-4 mr-2" />
+                      Delete Board
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
             )}
           </div>
           <p className="text-[14px] text-secondary-foreground mt-1">
