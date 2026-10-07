@@ -24,7 +24,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
 import { Skeleton } from '../components/ui/skeleton';
-import { Plus, GripVertical, Users, GripHorizontal, KanbanSquare, MoreHorizontal, MoreVertical, Trash2, Settings } from 'lucide-react';
+import { Plus, GripVertical, GripHorizontal, KanbanSquare, MoreHorizontal, MoreVertical, Trash2, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface Task {
@@ -146,7 +146,9 @@ export default function Board() {
     const syncFromYjs = () => {
       const rawTasks = yTasks.toJSON() as Task[];
       const validTasks = rawTasks.filter(t => t && t.id && typeof t.title === 'string');
-      setTasks(validTasks);
+      const uniqueTasksMap = new Map();
+      validTasks.forEach(t => uniqueTasksMap.set(t.id, t));
+      setTasks(Array.from(uniqueTasksMap.values()));
     };
     
     const syncColsFromYjs = () => {
@@ -188,9 +190,14 @@ export default function Board() {
           } : null);
         } else if (selectedBoardRef.current && selectedBoardRef.current.columns.length > 0) {
           // If Yjs columns is empty after sync, seed from the board's existing columns
-          doc.transact(() => {
-            yCols.insert(0, selectedBoardRef.current!.columns);
-          });
+          // Only seed if we are the first to do so to prevent duplication
+          if (yCols.length === 0) {
+            doc.transact(() => {
+              if (yCols.length === 0) {
+                yCols.insert(0, selectedBoardRef.current!.columns);
+              }
+            });
+          }
         }
       }
     });
@@ -622,14 +629,8 @@ export default function Board() {
                 : 'bg-surface-highest border-border text-secondary-foreground'
             }`}>
               <span className={`w-2 h-2 rounded-full ${(connected || peerCount > 1) ? 'bg-primary animate-pulse' : 'bg-secondary-foreground'}`} />
-              {(connected || peerCount > 1) ? 'Live' : 'Connecting...'}
+              {(connected || peerCount > 1) ? (peerCount > 1 ? `${peerCount} Online` : 'Live') : 'Connecting...'}
             </div>
-            {peerCount > 1 && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-highest border border-border text-[12px] font-medium text-secondary-foreground">
-                <Users className="w-3.5 h-3.5" />
-                {peerCount} online
-              </div>
-            )}
           </div>
         )}
       </div>

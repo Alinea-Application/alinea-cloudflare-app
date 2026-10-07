@@ -140,7 +140,7 @@ export default function Triage() {
   const selectedBoard = boards.find(b => b.id === selectedBoardId);
 
   return (
-    <div className="flex flex-col h-full max-w-5xl mx-auto py-8">
+    <div className="flex flex-col h-full w-full h-full py-8">
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-foreground">Triage Inbox</h1>
         <p className="text-secondary-foreground mt-1">

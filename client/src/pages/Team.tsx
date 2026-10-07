@@ -166,7 +166,7 @@ export default function Team() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto flex flex-col gap-8 pb-12 animate-in fade-in duration-300">
+    <div className="w-full h-full flex flex-col gap-8 pb-12 animate-in fade-in duration-300">
       <div className="flex justify-between items-end">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Team Settings</h1>

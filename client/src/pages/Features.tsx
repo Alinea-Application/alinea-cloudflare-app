@@ -92,7 +92,7 @@ export default function Features() {
   const filteredFeatures = features.filter(f => f.status === activeTab);
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto">
+    <div className="flex flex-col gap-6 w-full w-full h-full">
       
       {/* Header Section */}
       <div className="flex items-center justify-between">
