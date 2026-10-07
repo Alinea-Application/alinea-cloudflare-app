@@ -158,10 +158,15 @@ export default function Board() {
     const syncColsFromYjs = () => {
       const rawCols = yCols.toJSON() as any[];
       const validCols = rawCols.filter(c => c && c.id && typeof c.name === 'string');
-      if (validCols.length > 0) {
+      
+      const uniqueColsMap = new Map();
+      validCols.forEach(c => uniqueColsMap.set(c.id, c));
+      const uniqueCols = Array.from(uniqueColsMap.values());
+
+      if (uniqueCols.length > 0) {
         setSelectedBoard(prev => prev ? {
           ...prev,
-          columns: validCols.sort((a, b) => a.order - b.order)
+          columns: uniqueCols.sort((a, b) => a.order - b.order)
         } : null);
       }
     };
@@ -177,10 +182,15 @@ export default function Board() {
       if (isSynced) {
         const rawCols = yCols.toJSON() as any[];
         const validCols = rawCols.filter(c => c && c.id && typeof c.name === 'string');
-        if (validCols.length > 0) {
+        
+        const uniqueColsMap = new Map();
+        validCols.forEach(c => uniqueColsMap.set(c.id, c));
+        const uniqueCols = Array.from(uniqueColsMap.values());
+
+        if (uniqueCols.length > 0) {
           setSelectedBoard(prev => prev ? {
             ...prev,
-            columns: validCols.sort((a, b) => a.order - b.order)
+            columns: uniqueCols.sort((a, b) => a.order - b.order)
           } : null);
         } else if (selectedBoardRef.current && selectedBoardRef.current.columns.length > 0) {
           // If Yjs columns is empty after sync, seed from the board's existing columns
@@ -505,12 +515,12 @@ export default function Board() {
         {selectedBoard && (
           <div className="flex items-center gap-3">
             <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-[12px] font-semibold ${
-              connected 
+              (connected || peerCount > 1)
                 ? 'bg-primary-container border-primary/25 text-primary' 
                 : 'bg-surface-highest border-border text-secondary-foreground'
             }`}>
-              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-primary animate-pulse' : 'bg-secondary-foreground'}`} />
-              {connected ? 'Live' : 'Connecting...'}
+              <span className={`w-2 h-2 rounded-full ${(connected || peerCount > 1) ? 'bg-primary animate-pulse' : 'bg-secondary-foreground'}`} />
+              {(connected || peerCount > 1) ? 'Live' : 'Connecting...'}
             </div>
             {peerCount > 1 && (
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-highest border border-border text-[12px] font-medium text-secondary-foreground">
