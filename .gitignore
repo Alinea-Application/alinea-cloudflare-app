@@ -5,3 +5,5 @@ build/
 .env
 .env.local
 .wrangler/
+playwright-report/
+test-results/

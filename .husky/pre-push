@@ -1,1 +1,7 @@
-npx playwright test
+#!/bin/sh
+if ! npx playwright test; then
+  echo "Tests failed. Opening Playwright report..."
+  # Use Windows start to open the report without blocking
+  start playwright-report/index.html || true
+  exit 1
+fi
