@@ -22,12 +22,18 @@ To ensure efficiency and consistency, always follow this workflow when implement
    - Use Tailwind CSS with the **Cyber Slate** design tokens (`bg-surface`, `text-foreground`, `border-border-subtle`, `#4edea3`).
 
 4. **API Communication & State**:
-   - Use TanStack Query for server state and Zustand for local client state.
-   - Ensure all `fetch()` calls to the API include `credentials: 'include'` and use the `VITE_API_URL` prefix.
+   - Use **TanStack Query** (`useQuery`, `useMutation`) for all server state and API interactions, integrated with Sonner for toast notifications on success/error.
+   - Use Zustand for local client state.
+   - Ensure all `fetch()` calls within queries include `credentials: 'include'` and use the `VITE_API_URL` prefix.
 
 5. **Real-time & Edge**:
-   - If the feature involves real-time collaboration, integrate with `y-partyserver` (CRDTs).
+   - If the feature involves real-time collaboration, integrate with `y-partyserver` (CRDTs). Ensure client connections merge duplicate state gracefully.
    - Ensure Cloudflare Durable Object migrations use `new_sqlite_classes` for free tier compatibility.
 
-6. **Verify & Build**:
-   - **CRITICAL PRE-PUSH CHECK**: Before committing and pushing code, you MUST always run `npm run build --workspace client` (or equivalent build scripts) to catch TypeScript errors, unused variables, and build regressions. Do not skip this step, to avoid wasting CI/CD compute and time.
+6. **E2E Testing (Playwright)**:
+   - For critical workflows, write Playwright E2E tests in the `e2e/` folder.
+   - Run tests locally with `npx playwright test` to verify behavior against the local Cloudflare stack.
+
+7. **Verify & Push (Husky Hooks)**:
+   - Run `npm run build --workspace client` to verify there are no TypeScript or build errors.
+   - When you `git push`, **Husky** will automatically intercept the push and run the Playwright E2E suite locally. The push will only succeed if the tests pass, preventing broken code from hitting Cloudflare and consuming cloud resources.

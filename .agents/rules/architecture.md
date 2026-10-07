@@ -7,12 +7,13 @@ description: Architectural guidelines, tech stack constraints, and multi-tenancy
 
 1. **Tech Stack & Component Constraints**:
    - **Frontend**: React (SPA) + Vite + TypeScript + Tailwind CSS.
-   - **UI Components**: **Shadcn UI / Radix primitives MUST be used** for all interactive elements. Never use raw HTML `<button>` elements; always import and use `<Button>` from `client/src/components/ui/button.tsx`.
-   - **State & Data**: Zustand for client state, TanStack Query for server data fetching/caching.
+   - **UI Components**: **Shadcn UI / Radix primitives MUST be used** for all interactive elements. Never use raw HTML `<button>` elements; always import and use `<Button>` from `client/src/components/ui/button.tsx`. Use `Sheet` for mobile navigation elements.
+   - **State & Data**: Zustand for client state, TanStack Query for server data fetching/caching and mutations.
    - **Drag & Drop**: `@hello-pangea/dnd`.
    - **Real-Time Collaboration**: `y-partyserver` (Yjs over Cloudflare Durable Objects) for live CRDT synchronization.
    - **Backend**: Hono on Cloudflare Workers with `partyserver`.
    - **Database**: Cloudflare D1 with Drizzle ORM.
+   - **Testing**: Playwright for E2E testing, triggered locally via Husky pre-push git hooks.
 
 2. **Cloudflare Deployment & Free Plan Compatibility**:
    - Cloudflare Durable Object migrations in `wrangler.toml` MUST use `new_sqlite_classes` (not `new_classes`) to maintain compatibility with Cloudflare's free plan.

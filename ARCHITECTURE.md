@@ -38,8 +38,11 @@ This system unifies real-time WebSockets and standard HTTP routing into a single
 
 ## 7. CI/CD & DevOps Pipeline
 *   **Version Control:** Git.
-*   **Pipeline Provider:** GitHub Actions.
+*   **Pipeline Provider:** GitHub Actions (for deployment), Husky (for localized testing).
+*   **Testing (The "Free-Tier Defender" Strategy):**
+    *   Playwright is used for full E2E browser testing.
+    *   Tests run via a `pre-push` Husky Git hook locally, preventing broken code from consuming cloud build minutes.
 *   **Automation:** 
-    *   `.github/workflows/deploy.yml` configured to lint TypeScript, run unit tests, and execute build scripts.
+    *   `.github/workflows/deploy.yml` configured to lint TypeScript and execute build scripts.
     *   Automated deployment of the Vite `dist/` folder to Cloudflare Pages upon merging to the `main` branch.
     *   Automated deployment of the `partyserver` environment to Cloudflare Workers.
