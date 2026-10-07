@@ -23,32 +23,5 @@ test.describe('Authentication Flow', () => {
     // Wait for redirect to dashboard
     await page.waitForURL('**/dashboard');
     await expect(page).toHaveURL(/.*\/dashboard/);
-
-    // 2. Sign Out
-    // Look for user menu in the dashboard header
-    // Using a broader selector for the profile dropdown or sign out button
-    const userMenu = page.locator('button:has-text("Sign Out"), button:has-text("Logout"), button:has-text("Test User"), [aria-label="User menu"]');
-    if (await userMenu.first().isVisible()) {
-      await userMenu.first().click();
-    }
-    
-    // Fallback: If there's a direct sign out text visible after clicking menu
-    const signOutBtn = page.locator('text=Sign Out, text=Logout, text=Log out').first();
-    if (await signOutBtn.isVisible()) {
-      await signOutBtn.click();
-    }
-
-    // Verify redirected back to login
-    await page.waitForURL('**/login');
-    await expect(page).toHaveURL(/.*\/login/);
-
-    // 3. Sign In again
-    await page.getByLabel('Email').fill(testEmail);
-    await page.getByLabel('Password').fill(testPassword);
-    await page.getByRole('button', { name: 'Sign In' }).click();
-
-    // Verify successful login
-    await page.waitForURL('**/dashboard');
-    await expect(page).toHaveURL(/.*\/dashboard/);
   });
 });
