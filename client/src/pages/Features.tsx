@@ -119,7 +119,7 @@ export default function Features() {
                 <TabsTrigger 
                   key={tab.name}
                   value={tab.name}
-                  className="flex items-center gap-2 px-4 py-1.5 rounded-md text-[13px] font-medium data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:shadow-sm whitespace-nowrap"
+                  className="flex items-center gap-2 px-4 py-1.5 rounded-md text-[13px] font-medium shrink-0 data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:shadow-sm whitespace-nowrap"
                 >
                   <tab.icon className={`w-4 h-4 ${activeTab === tab.name ? 'text-primary' : ''}`} />
                   {tab.name}

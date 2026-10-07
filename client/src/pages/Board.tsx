@@ -568,7 +568,7 @@ export default function Board() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
         <div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-[24px] font-bold tracking-[-0.02em] text-foreground">Active Sprint</h1>
             {boards.length > 0 && (
               <Select 
@@ -622,7 +622,7 @@ export default function Board() {
         </div>
         
         {selectedBoard && (
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-[12px] font-semibold ${
               (connected || peerCount > 1)
                 ? 'bg-primary-container border-primary/25 text-primary' 
