@@ -42,9 +42,13 @@ npm install
 ```
 
 ### 2. Database Setup (Local)
-Cloudflare Wrangler will automatically use local SQLite files for development. To initialize the local D1 database and run migrations (if applicable):
+Because this app uses Cloudflare D1 (a serverless SQL database), you need to initialize your local testing database before running the app for the first time.
+
+When you change your database schema (like adding a new table for "Tasks"), you create a "migration" file. You must apply these migrations to your local database so it builds the correct tables.
+
+Run this command from the root folder to build your local database:
 ```bash
-npm run db:migrate # (Assuming a db script is added, otherwise wrangler commands)
+npx wrangler d1 migrations apply alinea_db --local -c server/wrangler.toml
 ```
 
 ### 3. Run the Development Servers
