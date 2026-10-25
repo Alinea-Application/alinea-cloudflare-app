@@ -1,40 +1,76 @@
 ---
 trigger: always_on
-description: Standard workflow and development steps for Alinea
+description: Standard workflow, terminal gates, and verification steps for Alinea
 ---
 
 # Feature Implementation Workflow
 
-To ensure efficiency and consistency, always follow this workflow when implementing new features or making significant changes:
+When building or modifying features in `agy cli`, follow this sequence in order:
 
-1. **Understand & Plan**:
-   - Review the feature request against the rules in `architecture.md` and `design.md`.
-   - Identify necessary changes across the stack: Database (D1), Backend (Hono), and Frontend (React/Vite).
+```text
+[1. Plan & Scope] ➔ [2. DB & Schema] ➔ [3. Hono API] ➔ [4. Frontend & UI] ➔ [5. Self-Audit Checklist] ➔ [6. Build & Test]
+```
 
-2. **Database & Backend First**:
-   - Update the Drizzle ORM schema (`server/src/db/schema.ts` or similar) if data models change.
-   - Remember that `project_id` is mandatory for all workspace entities (Multi-tenancy).
-   - Implement the Hono API routes. Ensure responses are properly formatted and errors are handled gracefully.
+---
 
-3. **Frontend Integration**:
-   - Create or update React components.
-   - **Crucial**: Use Shadcn UI / Radix primitives for all interactive elements (e.g., `<Button>`, `<Input>`, `<Dialog>`). Do not use raw HTML equivalents.
-   - Use Tailwind CSS with the **Cyber Slate** design tokens (`bg-surface`, `text-foreground`, `border-border-subtle`, `#4edea3`).
+## Step 1: Understand & Plan
+- Inspect requirements against `architecture.md` (multi-tenancy, credentials, Better Auth) and `design.md` (WCAG 2.2 AAA tokens, Shadcn primitives).
+- Plan the touchpoints: Schema -> Backend Route -> React Query Hook -> UI Component.
 
-4. **API Communication & State**:
-   - Use **TanStack Query** (`useQuery`, `useMutation`) for all server state and API interactions, integrated with Sonner for toast notifications on success/error.
-   - Use Zustand for local client state.
-   - Ensure all `fetch()` calls within queries include `credentials: 'include'` and use the `VITE_API_URL` prefix.
+## Step 2: Database & Schema (D1 + Drizzle)
+- Update `server/src/db/schema.ts` when new tables or fields are introduced.
+- **Rule**: Every workspace-scoped table MUST include `projectId: text("project_id").notNull()`.
+- Generate migrations:
+  ```bash
+  npm run db:generate --workspace server
+  ```
 
-5. **Real-time & Edge**:
-   - If the feature involves real-time collaboration, integrate with `y-partyserver` (CRDTs). Ensure client connections merge duplicate state gracefully.
-   - Ensure Cloudflare Durable Object migrations use `new_sqlite_classes` for free tier compatibility.
+## Step 3: Backend API (Hono)
+- Implement endpoints in `server/src/routes/`.
+- Validate all incoming payloads with Zod.
+- Ensure all responses return appropriate status codes and errors are handled with structured JSON:
+  ```ts
+  return c.json({ error: "Unauthorized access" }, 401);
+  ```
 
-6. **E2E Testing (Playwright)**:
-   - For critical workflows, write Playwright E2E tests in the `e2e/` folder.
-   - Run tests locally with `npx playwright test` to verify behavior against the local Cloudflare stack.
+## Step 4: Frontend Integration (React + Shadcn UI)
+- Build or update components in `client/src/`.
+- **Component Check**: Verify that **NO raw `<button>` elements** are used. All interactive buttons MUST use:
+  ```tsx
+  import { Button } from "@/components/ui/button";
+  ```
+- Use TanStack Query (`useQuery`, `useMutation`) for all server interactions.
+- Ensure all queries/mutations include `credentials: "include"` and `import.meta.env.VITE_API_URL`.
+- Trigger toast notifications on success/failure using `sonner`.
 
-7. **Verify, Migrate & Push (Husky Hooks)**:
-   - Run `npm run build --workspace client` to verify there are no TypeScript or build errors.
-   - **Production Migrations**: We DO NOT automate D1 migrations in CI. If you modified the database schema, you must run `npx wrangler d1 migrations apply alinea_db --remote -c server/wrangler.toml` manually to apply changes to production before pushing.
-   - When you `git push`, **Husky** will automatically intercept the push and run the Playwright E2E suite locally. The push will only succeed if the tests pass, preventing broken code from hitting Cloudflare and consuming cloud resources.
+---
+
+## Step 5: Autonomous Self-Audit Checklist
+Before declaring the task complete or creating git commits, `agy` must verify:
+
+1. [ ] **No Raw Buttons**: Are all buttons imported from `@/components/ui/button`?
+2. [ ] **Multi-Tenancy**: Does every query/mutation respect `project_id`?
+3. [ ] **Authentication**: Do social auth calls include `callbackURL: window.location.href`?
+4. [ ] **API Calls**: Does every `fetch()` contain `credentials: 'include'`?
+5. [ ] **Color Contrast**: Are color classes using design tokens (`bg-surface`, `text-foreground`, `text-secondary-foreground`), avoiding hardcoded Tailwind shades?
+6. [ ] **Responsiveness**: Are high-level containers free of restrictive `max-w-*` caps, with `flex-wrap` applied on toolbars?
+
+---
+
+## Step 6: Automated Verification & Husky Pre-Push
+
+Run the verification commands sequentially:
+
+```bash
+# 1. Type check and build client
+npm run build --workspace client
+
+# 2. Type check server
+npm run check --workspace server
+
+# 3. Run Playwright E2E suite
+npx playwright test
+```
+
+### Git Push Notice:
+Husky intercepts `git push` and executes the Playwright test suite automatically. If tests fail, the push will abort to protect production Cloudflare deployments.
