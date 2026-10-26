@@ -121,10 +121,7 @@ billingRouter.post("/create-checkout-session", async (c) => {
     params.append("client_reference_id", `${projectId}:${targetTier}`);
     params.append("customer_email", session.user.email);
 
-    // Payment methods for recurring subscriptions:
-    // Cards natively support Visa, Mastercard, Apple Pay, Google Pay, and MB WAY virtual cards (MB Net)
-    params.append("payment_method_types[0]", "card");
-
+    // Dynamic Payment Methods (Stripe automatically selects eligible methods like Cards, Apple Pay, Google Pay from dashboard)
     params.append("line_items[0][price_data][currency]", "eur");
     params.append("line_items[0][price_data][product_data][name]", `Alinea ${targetTier.toUpperCase()} Plan`);
     params.append("line_items[0][price_data][product_data][description]", `${targetTier === 'pro' ? '50' : '250'} daily AI stories & weighted triage voting`);
