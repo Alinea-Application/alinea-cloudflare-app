@@ -11,6 +11,7 @@ interface Project {
 interface ProjectState {
   currentProject: Project | null;
   setCurrentProject: (project: Project | null) => void;
+  clearProject: () => void;
 }
 
 export const useProjectStore = create<ProjectState>()(
@@ -18,6 +19,7 @@ export const useProjectStore = create<ProjectState>()(
     (set) => ({
       currentProject: null,
       setCurrentProject: (project) => set({ currentProject: project }),
+      clearProject: () => set({ currentProject: null }),
     }),
     {
       name: 'alinea-project-storage',

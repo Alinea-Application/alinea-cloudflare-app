@@ -72,10 +72,11 @@ export function AppShell() {
 
   const userId = session?.user?.id;
 
+  // 1. Auth Guard
   useEffect(() => {
     if (isPending) return;
     if (!userId) {
-      navigate('/login');
+      navigate('/login', { replace: true });
     }
   }, [userId, isPending, navigate]);
 
@@ -92,21 +93,31 @@ export function AppShell() {
     enabled: !!userId,
   });
 
+  // 2. Strict Project & Slug Validation Guard
   useEffect(() => {
-    if (!isLoadingProjects && projects.length === 0 && userId) {
-      if (!currentProject) {
-        navigate('/onboarding');
-      }
-    } else if (!isLoadingProjects && projects.length > 0) {
-      const found = projects.find((p) => p.slug === slug);
-      if (found && (!currentProject || currentProject.id !== found.id)) {
-        setCurrentProject(found);
-      } else if (!found && slug) {
-        setCurrentProject(projects[0]);
-        navigate(`/${projects[0].slug}/dashboard`, { replace: true });
-      }
+    if (isPending || isLoadingProjects || !userId) return;
+
+    // Case A: User has 0 projects in DB -> unconditionally clear ghost state & go to onboarding
+    if (projects.length === 0) {
+      setCurrentProject(null);
+      navigate('/onboarding', { replace: true });
+      return;
     }
-  }, [isLoadingProjects, projects, slug, navigate, setCurrentProject, userId, currentProject]);
+
+    // Case B: User has >= 1 projects in DB -> validate URL slug against real DB projects
+    const matched = projects.find((p) => p.slug === slug);
+    if (!matched) {
+      // Slug does not exist for this user (deleted, typo, or ghost slug like /patal-r5rn)
+      setCurrentProject(projects[0]);
+      navigate(`/${projects[0].slug}/dashboard`, { replace: true });
+      return;
+    }
+
+    // Sync Zustand source of truth with database record
+    if (!currentProject || currentProject.id !== matched.id || currentProject.role !== matched.role) {
+      setCurrentProject(matched);
+    }
+  }, [isLoadingProjects, isPending, projects, slug, navigate, setCurrentProject, userId, currentProject]);
 
   const createProjectMutation = useMutation({
     mutationFn: async (name: string) => {
@@ -149,8 +160,23 @@ export function AppShell() {
     createProjectMutation.mutate(newWorkspaceName);
   };
 
+  // 3. Render Barrier: NEVER render the workspace layout without an active, validated project
+  const matchedProject = projects.find((p) => p.slug === slug);
+
   if (isPending || (isLoadingProjects && userId)) {
-    return <div className="min-h-screen bg-surface-canvas flex items-center justify-center text-foreground font-semibold">Loading Workspace...</div>;
+    return (
+      <div className="min-h-screen bg-surface-canvas flex items-center justify-center text-foreground font-semibold">
+        Loading Workspace...
+      </div>
+    );
+  }
+
+  if (!userId || projects.length === 0 || !matchedProject) {
+    return (
+      <div className="min-h-screen bg-surface-canvas flex items-center justify-center text-foreground font-semibold">
+        Redirecting...
+      </div>
+    );
   }
 
   const navItems = [

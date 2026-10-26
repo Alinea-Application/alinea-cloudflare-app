@@ -27,6 +27,10 @@ export function DesktopSidebar({
   setIsCreateOpen
 }: any) {
   const navigate = useNavigate();
+
+  if (!currentProject || !projects || projects.length === 0) {
+    return null;
+  }
   return (
     <aside className="w-[260px] border-r border-border bg-surface-canvas flex-col hidden md:flex h-screen sticky top-0">
       {/* Project Switcher */}

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { Routes, Route, Link, Navigate } from 'react-router-dom';
+import { Routes, Route, Link, Navigate, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import Features from './pages/Features';
@@ -15,6 +16,49 @@ import { authClient } from './lib/auth-client';
 import { AppShell } from './components/layout/AppShell';
 import { useProjectStore } from './store/projectStore';
 import { initThemeListener, applyTheme, getStoredTheme } from './lib/theme';
+
+function WorkspaceRedirect() {
+  const { data: session, isPending: isSessionPending } = authClient.useSession();
+  const navigate = useNavigate();
+  const { setCurrentProject } = useProjectStore();
+  const userId = session?.user?.id;
+
+  const { data: projects = [], isLoading: isLoadingProjects } = useQuery({
+    queryKey: ['projects'],
+    queryFn: async () => {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/projects`, {
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include'
+      });
+      if (!res.ok) throw new Error('Failed to fetch projects');
+      return res.json() as Promise<any[]>;
+    },
+    enabled: !!userId,
+  });
+
+  useEffect(() => {
+    if (isSessionPending) return;
+    if (!userId) {
+      navigate('/login', { replace: true });
+      return;
+    }
+    if (!isLoadingProjects) {
+      if (projects.length === 0) {
+        setCurrentProject(null);
+        navigate('/onboarding', { replace: true });
+      } else {
+        setCurrentProject(projects[0]);
+        navigate(`/${projects[0].slug}/dashboard`, { replace: true });
+      }
+    }
+  }, [userId, isSessionPending, isLoadingProjects, projects, navigate, setCurrentProject]);
+
+  return (
+    <div className="min-h-screen bg-surface-canvas flex items-center justify-center text-foreground font-semibold">
+      Loading workspace...
+    </div>
+  );
+}
 
 function App() {
   const { data: session } = authClient.useSession();
@@ -39,12 +83,16 @@ function App() {
       })
       .catch(() => {});
   }, [session?.user?.id]);
+
   return (
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/onboarding" element={<Onboarding />} />
       <Route path="/invite/:token" element={<InviteAccept />} />
+      
+      {/* Explicit workspace resolver before dynamic :slug */}
+      <Route path="/dashboard" element={<WorkspaceRedirect />} />
       
       {/* Protected routes wrapped in AppShell */}
       <Route path="/:slug" element={<AppShell />}>
@@ -68,10 +116,7 @@ function App() {
 
 function Home() {
   const { data: session } = authClient.useSession();
-  const { currentProject } = useProjectStore();
-  
-  const dashboardPath = currentProject ? `/${currentProject.slug}/dashboard` : '/dashboard';
-  
+
   return (
     <div className="min-h-screen bg-surface-canvas text-foreground selection:bg-primary-container">
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
@@ -81,7 +126,7 @@ function Home() {
 
       <header className="relative z-20 flex justify-end p-6">
         {session ? (
-          <Link to={dashboardPath} className="px-6 py-2 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground font-medium transition-colors">
+          <Link to="/dashboard" className="px-6 py-2 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground font-medium transition-colors">
             Go to Dashboard
           </Link>
         ) : (
@@ -119,7 +164,7 @@ function Home() {
         </div>
       </main>
     </div>
-  )
+  );
 }
 
 function FeatureCard({ title, description, icon }: { title: string, description: string, icon: string }) {
@@ -129,7 +174,7 @@ function FeatureCard({ title, description, icon }: { title: string, description:
       <h3 className="text-xl font-semibold mb-2 text-foreground">{title}</h3>
       <p className="text-secondary-foreground leading-relaxed">{description}</p>
     </div>
-  )
+  );
 }
 
 export default App;

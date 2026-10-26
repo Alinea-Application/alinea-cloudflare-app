@@ -32,6 +32,10 @@ export function MobileNavigation({
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
 
+  if (!currentProject || !projects || projects.length === 0) {
+    return null;
+  }
+
   return (
     <div className="md:hidden flex items-center">
       <Sheet open={open} onOpenChange={setOpen}>
