@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { authClient } from '../lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,7 +22,33 @@ export function Onboarding() {
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const [invites, setInvites] = useState<Invite[]>([]);
-  const { setCurrentProject } = useProjectStore();
+  const queryClient = useQueryClient();
+  const { currentProject, setCurrentProject } = useProjectStore();
+  const userId = session?.user?.id;
+
+  // Guard: If user already has any project, NEVER show onboarding! Redirect immediately to dashboard!
+  const { data: existingProjects = [], isLoading: isLoadingProjects } = useQuery({
+    queryKey: ['projects'],
+    queryFn: async () => {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/projects`, {
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include'
+      });
+      if (!res.ok) return [];
+      return res.json() as Promise<any[]>;
+    },
+    enabled: !!userId,
+  });
+
+  useEffect(() => {
+    if (!isLoadingProjects && existingProjects.length > 0) {
+      const target = currentProject && existingProjects.some(p => p.id === currentProject.id)
+        ? currentProject
+        : existingProjects[0];
+      setCurrentProject(target);
+      navigate(`/${target.slug}/dashboard`, { replace: true });
+    }
+  }, [isLoadingProjects, existingProjects, currentProject, setCurrentProject, navigate]);
 
   useEffect(() => {
     if (!session) return;
@@ -50,7 +77,9 @@ export function Onboarding() {
       const project = await res.json();
       setCurrentProject(project);
       toast.success("Workspace created successfully");
-      navigate(`/${project.slug}/dashboard`);
+      queryClient.setQueryData(['projects'], (old: any[] = []) => [...(old || []), project]);
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      navigate(`/${project.slug}/dashboard`, { replace: true });
     } catch (err) {
       console.error(err);
       toast.error('Failed to create project');
@@ -69,7 +98,9 @@ export function Onboarding() {
         const data = await res.json();
         setCurrentProject(data.project);
         toast.success(`Joined ${data.project.name} successfully`);
-        navigate(`/${data.project.slug}/dashboard`);
+        queryClient.setQueryData(['projects'], (old: any[] = []) => [...(old || []), data.project]);
+        queryClient.invalidateQueries({ queryKey: ['projects'] });
+        navigate(`/${data.project.slug}/dashboard`, { replace: true });
       } else {
         const err = await res.json();
         toast.error(err.error || 'Failed to accept invite');

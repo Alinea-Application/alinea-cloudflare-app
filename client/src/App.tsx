@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Routes, Route, Link, Navigate } from 'react-router-dom';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
@@ -13,8 +14,31 @@ import InviteAccept from './pages/InviteAccept';
 import { authClient } from './lib/auth-client';
 import { AppShell } from './components/layout/AppShell';
 import { useProjectStore } from './store/projectStore';
+import { initThemeListener, applyTheme, getStoredTheme } from './lib/theme';
 
 function App() {
+  const { data: session } = authClient.useSession();
+
+  // Maintain reactive system color-scheme listener and initial theme apply
+  useEffect(() => {
+    applyTheme(getStoredTheme());
+    const cleanup = initThemeListener();
+    return cleanup;
+  }, []);
+
+  // Fetch server theme setting once on user login if available
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    fetch(`${import.meta.env.VITE_API_URL || ''}/api/settings`, { credentials: 'include' })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.theme) {
+          localStorage.setItem('theme', data.theme);
+          applyTheme(data.theme);
+        }
+      })
+      .catch(() => {});
+  }, [session?.user?.id]);
   return (
     <Routes>
       <Route path="/" element={<Home />} />

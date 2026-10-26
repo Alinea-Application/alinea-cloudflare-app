@@ -5,29 +5,18 @@ import { authClient } from '../lib/auth-client';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { toast } from 'sonner';
+import { applyTheme, getStoredTheme, type ThemeMode } from '../lib/theme';
 
 export default function Profile() {
   const { currentProject } = useProjectStore();
-  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>(() => {
-    return (localStorage.getItem('theme') as 'light' | 'dark' | 'system') || 'system';
-  });
+  const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme());
   const [accounts, setAccounts] = useState<{ id: string; providerId: string }[]>([]);
   const [providers, setProviders] = useState<{ github?: boolean; google?: boolean }>({});
   
   const [newPassword, setNewPassword] = useState('');
   const [isSettingPassword, setIsSettingPassword] = useState(false);
 
-  function applyTheme(t: string) {
-    const root = document.documentElement;
-    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    root.classList.remove('light', 'dark');
-    
-    if (t === 'system') {
-      if (isDark) root.classList.add('dark');
-    } else {
-      root.classList.add(t);
-    }
-  }
+
 
   const fetchAccounts = () => {
     if (authClient.listAccounts) {
@@ -61,14 +50,10 @@ export default function Profile() {
     fetchAccounts();
   }, []);
 
-  const handleThemeChange = async (newTheme: 'light' | 'dark' | 'system') => {
+  const handleThemeChange = async (newTheme: ThemeMode) => {
     setTheme(newTheme);
     applyTheme(newTheme);
-    if (newTheme === 'system') {
-      localStorage.removeItem('theme');
-    } else {
-      localStorage.setItem('theme', newTheme);
-    }
+    localStorage.setItem('theme', newTheme);
     
     await fetch(`${import.meta.env.VITE_API_URL || ''}/api/settings`, {
       method: 'POST',

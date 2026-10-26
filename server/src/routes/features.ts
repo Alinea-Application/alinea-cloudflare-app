@@ -40,10 +40,23 @@ featuresRouter.use("*", async (c, next) => {
   await next();
 });
 
-// GET /api/features/search : 0-Neuron Lexical Duplicate Check
+// Cosine similarity helper for Cloudflare Workers AI embeddings
+function cosineSimilarity(a: number[], b: number[]): number {
+  if (!a || !b || a.length !== b.length) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  if (normA === 0 || normB === 0) return 0;
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
+
+// GET /api/features/search : Hybrid Lexical + Cloudflare Workers AI Semantic Search
 // Parameters: projectId, q
-// If q is short (< 2 chars), return []
-// Query SQLite with LIKE on title or description, filtered strictly by projectId
 featuresRouter.get("/search", async (c) => {
   const db = drizzle(c.env.DB, { schema });
   const projectId = c.req.query("projectId");
@@ -59,9 +72,8 @@ featuresRouter.get("/search", async (c) => {
     return c.json([]);
   }
 
-  const term = `%${queryTrimmed}%`;
-
-  const matches = await db
+  // 1. Fetch active feature requests scoped by projectId
+  const candidateFeatures = await db
     .select({
       id: schema.tasks.id,
       title: schema.tasks.title,
@@ -75,17 +87,86 @@ featuresRouter.get("/search", async (c) => {
     .where(
       and(
         eq(schema.tasks.projectId, projectId as string),
-        eq(schema.tasks.taskType, "feature"),
-        or(
-          like(schema.tasks.title, term),
-          like(schema.tasks.description, term)
-        )
+        eq(schema.tasks.taskType, "feature")
       )
     )
     .orderBy(desc(schema.tasks.votes))
-    .limit(10);
+    .limit(50);
 
-  return c.json(matches);
+  if (candidateFeatures.length === 0) {
+    return c.json([]);
+  }
+
+  // 2. Tokenize search words for lexical keyword matching
+  const stopWords = new Set(["the", "and", "for", "with", "that", "this", "from", "you", "are"]);
+  const tokens = queryTrimmed
+    .toLowerCase()
+    .split(/[\s,._-]+/)
+    .filter((t) => t.length >= 2 && !stopWords.has(t));
+
+  // 3. Attempt Cloudflare Workers AI Embedding Semantic Search
+  let aiResults: Array<{ feature: typeof candidateFeatures[0]; similarity: number }> | null = null;
+  const aiEnv = (c.env as any).AI;
+  if (aiEnv && typeof aiEnv.run === "function") {
+    try {
+      const texts = [
+        queryTrimmed,
+        ...candidateFeatures.map((f) => `${f.title}. ${f.description || ""}`)
+      ];
+      const embeddingRes = await aiEnv.run("@cf/baai/bge-small-en-v1.5", {
+        text: texts,
+      });
+
+      const vectors: number[][] = (embeddingRes as any)?.data || (embeddingRes as any)?.result?.data;
+      if (Array.isArray(vectors) && vectors.length === texts.length) {
+        const queryVector = vectors[0];
+        aiResults = candidateFeatures.map((f, idx) => ({
+          feature: f,
+          similarity: cosineSimilarity(queryVector, vectors[idx + 1]),
+        }));
+      }
+    } catch (aiErr) {
+      console.warn("[/api/features/search] Cloudflare Workers AI embedding error:", aiErr);
+    }
+  }
+
+  // 4. Combine AI semantic scores and keyword matching
+  const scored = candidateFeatures.map((f) => {
+    const textLower = `${f.title} ${f.description || ""} ${f.category || ""}`.toLowerCase();
+    
+    let keywordScore = 0;
+    if (textLower.includes(queryTrimmed.toLowerCase())) {
+      keywordScore += 1.0;
+    }
+    for (const token of tokens) {
+      if (textLower.includes(token)) {
+        keywordScore += 0.35;
+      }
+    }
+
+    const aiSim = aiResults ? (aiResults.find((r) => r.feature.id === f.id)?.similarity ?? 0) : 0;
+    const totalScore = aiResults ? (aiSim * 0.7 + Math.min(keywordScore, 1) * 0.3) : keywordScore;
+
+    return {
+      ...f,
+      score: totalScore,
+      similarity: aiSim,
+    };
+  });
+
+  // Filter items with meaningful match
+  const filtered = scored.filter((item) => {
+    if (aiResults) {
+      return item.similarity >= 0.40 || item.score >= 0.40;
+    }
+    return item.score > 0;
+  });
+
+  // Sort by composite score descending, taking top 10
+  filtered.sort((a, b) => b.score - a.score);
+  const topMatches = filtered.slice(0, 10).map(({ score, similarity, ...rest }) => rest);
+
+  return c.json(topMatches);
 });
 
 // GET /api/features : List feature requests (Feedback Board) scoped by projectId

@@ -94,7 +94,9 @@ export function AppShell() {
 
   useEffect(() => {
     if (!isLoadingProjects && projects.length === 0 && userId) {
-      navigate('/onboarding');
+      if (!currentProject) {
+        navigate('/onboarding');
+      }
     } else if (!isLoadingProjects && projects.length > 0) {
       const found = projects.find((p) => p.slug === slug);
       if (found && (!currentProject || currentProject.id !== found.id)) {

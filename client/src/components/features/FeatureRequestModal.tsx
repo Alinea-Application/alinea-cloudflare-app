@@ -113,7 +113,7 @@ export function FeatureRequestModal({
                   {isEnterprise ? 'Enterprise Tier (5x Vote Multiplier)' : 'Standard Tier'}
                 </span>
                 <span className="text-[12px] text-secondary-foreground">
-                  Requester: {session?.user?.name || 'Lucas'} • Real-time Lexical Duplicate Engine active
+                  Submitted by: {session?.user?.name || 'Workspace Member'}
                 </span>
               </div>
             </div>
@@ -181,7 +181,7 @@ export function FeatureRequestModal({
               />
               <div className="flex justify-between items-center mt-1">
                 <span className="text-[12px] text-primary font-medium flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" /> Cyber Slate semantic token analysis
+                  <Sparkles className="w-3 h-3" /> Clear context helps team prioritization
                 </span>
                 <span className="text-[12px] text-secondary-foreground">
                   {description.length} / 500 characters
@@ -215,7 +215,7 @@ export function FeatureRequestModal({
             </div>
             <div>
               <h3 className="text-lg font-bold text-foreground">Similar Requests</h3>
-              <p className="text-[11px] text-secondary-foreground font-mono">0-Neuron Lexical Duplicate Engine</p>
+              <p className="text-[12px] text-muted-foreground">Smart duplicate detection</p>
             </div>
           </div>
 
@@ -227,20 +227,20 @@ export function FeatureRequestModal({
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-secondary-foreground bg-surface-highest px-2.5 py-1 rounded-md">
-                Zero AI Quota Consumed (D1 SQLite LIKE)
+                Smart similarity matching
               </span>
             )}
             <p className="text-[13px] text-secondary-foreground mt-2 leading-relaxed">
               {duplicateMatches.length > 0
-                ? "Similar existing requests found — vote instead? Upvoting an active ticket boosts its priority for Sofia's triage without fragmenting demand."
-                : "We index active feature requests in real-time as you type. If your idea already exists, you can upvote it immediately."}
+                ? "Similar existing requests found — vote instead? Upvoting an active ticket boosts its priority without fragmenting demand."
+                : "Search active community requests as you type. If your idea already exists, upvoting helps it get prioritized faster."}
             </p>
           </div>
 
           <div className="flex flex-col gap-3">
             {isSearching && (
               <div className="text-center py-6 text-secondary-foreground text-[13px]">
-                Checking for duplicates in SQLite...
+                Searching existing requests...
               </div>
             )}
 
