@@ -81,6 +81,45 @@ export default function Settings() {
     }
   }, [workspaceSettings?.dodPreset]);
 
+  // Handle return redirect from Stripe Checkout
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const payment = params.get('payment');
+    const sessionId = params.get('session_id');
+    const tier = params.get('tier');
+
+    if (payment === 'success' && currentProject?.id) {
+      if (sessionId) {
+        fetch(`${import.meta.env.VITE_API_URL || ''}/api/billing/verify-session`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ sessionId, projectId: currentProject.id }),
+        })
+          .then((r) => r.json())
+          .then((res: any) => {
+            if (res?.success) {
+              queryClient.invalidateQueries({ queryKey: ['workspaceSettings', currentProject.id] });
+              const tierName = res.tier.charAt(0).toUpperCase() + res.tier.slice(1);
+              toast.success(`Payment confirmed! Upgraded to ${tierName} tier.`);
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            window.history.replaceState({}, '', window.location.pathname);
+          });
+      } else {
+        const tierName = tier ? tier.charAt(0).toUpperCase() + tier.slice(1) : 'Pro';
+        toast.success(`Subscription activated for ${tierName} tier!`);
+        queryClient.invalidateQueries({ queryKey: ['workspaceSettings', currentProject.id] });
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    } else if (payment === 'cancelled') {
+      toast.info('Upgrade checkout was cancelled');
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, [currentProject?.id, queryClient]);
+
   const updateDodMutation = useMutation({
     mutationFn: async (presetText: string) => {
       const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/settings/workspace`, {

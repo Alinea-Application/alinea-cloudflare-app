@@ -3,6 +3,11 @@ main = "src/index.ts"
 compatibility_date = "2024-03-20"
 compatibility_flags = ["nodejs_compat"]
 
+routes = [
+  { pattern = "api.alinea.pt", custom_domain = true },
+  { pattern = "api.alinea.pataljunior.com", custom_domain = true }
+]
+
 [[durable_objects.bindings]]
 name = "BoardServer"
 class_name = "BoardServer"
