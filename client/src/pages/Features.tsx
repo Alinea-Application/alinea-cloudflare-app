@@ -170,7 +170,7 @@ export default function Features() {
     {
       name: 'Planned',
       icon: Calendar,
-      count: features.filter((f) => f.status === 'Planned' || f.status === 'Backlog' || f.status === 'planned').length,
+      count: features.filter((f) => f.status === 'Planned' || f.status === 'Backlog' || f.status === 'planned' || f.status === 'unprocessed' || f.status === 'To Do' || f.status === 'todo').length,
     },
     {
       name: 'In Progress',
@@ -241,7 +241,7 @@ export default function Features() {
       } else if (activeTab === 'Under Review') {
         matchesStatus = f.status === 'Under Review' || f.status === 'triage' || f.status === 'Trending';
       } else if (activeTab === 'Planned') {
-        matchesStatus = f.status === 'Planned' || f.status === 'Backlog' || f.status === 'planned';
+        matchesStatus = f.status === 'Planned' || f.status === 'Backlog' || f.status === 'planned' || f.status === 'unprocessed' || f.status === 'To Do' || f.status === 'todo';
       } else if (activeTab === 'In Progress') {
         matchesStatus = f.status === 'In Progress' || f.status === 'in_progress';
       } else if (activeTab === 'In Review') {

@@ -90,9 +90,10 @@ export class BoardServer extends YjsDocument<any> {
         if (cols.length === 0) {
           // If DB also has no columns, seed default columns
           cols = [
-            { id: crypto.randomUUID(), boardId, name: 'To Do', order: 0, color: 'text-foreground bg-surface border-border' },
+            { id: crypto.randomUUID(), boardId, name: 'Planned', order: 0, color: 'text-foreground bg-surface border-border' },
             { id: crypto.randomUUID(), boardId, name: 'In Progress', order: 1, color: 'text-primary bg-primary/10 border-primary/20' },
-            { id: crypto.randomUUID(), boardId, name: 'Done', order: 2, color: 'text-primary bg-primary/10 border-primary/20' }
+            { id: crypto.randomUUID(), boardId, name: 'In Review', order: 2, color: 'text-purple-600 bg-purple-500/10 border-purple-500/20' },
+            { id: crypto.randomUUID(), boardId, name: 'Done', order: 3, color: 'text-emerald-600 bg-emerald-500/10 border-emerald-500/20' }
           ];
           await db.insert(schema.columns).values(cols);
         }

@@ -15,7 +15,7 @@ boardsRouter.use("*", async (c, next) => {
 });
 
 const CANONICAL_COLUMNS = [
-  { name: 'Backlog', order: 0, color: 'text-foreground bg-surface border-border' },
+  { name: 'Planned', order: 0, color: 'text-foreground bg-surface border-border' },
   { name: 'In Progress', order: 1, color: 'text-primary bg-primary/10 border-primary/20' },
   { name: 'In Review', order: 2, color: 'text-purple-600 bg-purple-500/10 border-purple-500/20' },
   { name: 'Done', order: 3, color: 'text-emerald-600 bg-emerald-500/10 border-emerald-500/20' }
@@ -81,11 +81,11 @@ boardsRouter.get('/', async (c) => {
       await db.insert(schema.columns).values(defaultCols);
       boardCols = defaultCols;
     } else {
-      // Normalize any older "To Do" column to "Backlog"
-      const todoCol = boardCols.find(col => col.name === 'To Do');
+      // Normalize any older "To Do" or "Backlog" column to "Planned"
+      const todoCol = boardCols.find(col => col.name === 'To Do' || col.name === 'Backlog');
       if (todoCol) {
-        await db.update(schema.columns).set({ name: 'Backlog' }).where(eq(schema.columns.id, todoCol.id));
-        todoCol.name = 'Backlog';
+        await db.update(schema.columns).set({ name: 'Planned' }).where(eq(schema.columns.id, todoCol.id));
+        todoCol.name = 'Planned';
       }
       // Ensure In Review column exists
       const hasReview = boardCols.some(col => col.name === 'In Review');
@@ -242,11 +242,19 @@ boardsRouter.patch('/tasks/:taskId/move', async (c) => {
         const colName = col.name.toLowerCase();
         if (colName.includes('done') || colName.includes('released')) {
           nextStatus = 'Released';
-        } else if (colName.includes('review')) {
+        } else if (colName.includes('under review')) {
+          nextStatus = 'Under Review';
+        } else if (colName.includes('in review') || colName.includes('review')) {
           nextStatus = 'In Review';
         } else if (colName.includes('progress')) {
           nextStatus = 'In Progress';
-        } else if (colName.includes('backlog') || colName.includes('to do') || colName.includes('planned')) {
+        } else if (
+          colName.includes('unprocessed') ||
+          colName.includes('todo') ||
+          colName.includes('to do') ||
+          colName.includes('backlog') ||
+          colName.includes('planned')
+        ) {
           nextStatus = 'Planned';
         }
       }

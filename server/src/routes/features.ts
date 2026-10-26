@@ -324,6 +324,28 @@ featuresRouter.get("/", async (c) => {
   return c.json(allFeatures);
 });
 
+// Helper to sanitize acceptance criteria before D1 persistence
+function sanitizeGeneratedCriteria(rawText: string): string {
+  if (!rawText) return "";
+  const lines = rawText.split('\n');
+  const validLines: string[] = [];
+  for (const rawLine of lines) {
+    let line = rawLine.trim();
+    if (!line) continue;
+    const checkboxMatch = line.match(/^[-*•]?\s*\[([ xX])\]\s*(.*)$/);
+    if (checkboxMatch) {
+      line = checkboxMatch[2] || '';
+    }
+    line = line.replace(/^(\d+\.|[-*•+])\s*/, '');
+    line = line.replace(/^[-*•:\s]+/, '').trim();
+    if (!line || line.length <= 1 || line === '*' || line === '-' || line === '•') {
+      continue;
+    }
+    validLines.push(`- [ ] ${line}`);
+  }
+  return validLines.join('\n');
+}
+
 // POST /api/features : Create a new feature request
 featuresRouter.post("/", async (c) => {
   const db = drizzle(c.env.DB, { schema });
@@ -335,7 +357,23 @@ featuresRouter.post("/", async (c) => {
     return c.json({ error: "Invalid feature request payload", issues: parseResult.issues }, 400);
   }
 
-  const { title, description, projectId, category, tags } = parseResult.output;
+  const {
+    id: inputId,
+    title,
+    description,
+    projectId,
+    columnId: inputColumnId,
+    status: inputStatus,
+    taskType: inputTaskType,
+    category,
+    priority: inputPriority,
+    impact: inputImpact,
+    effort: inputEffort,
+    userStory: inputUserStory,
+    acceptanceCriteria: inputAcceptanceCriteria,
+    tags,
+    assigneeId: inputAssigneeId,
+  } = parseResult.output;
 
   // Format tags as comma-separated string if passed as array
   let formattedTags = "";
@@ -345,53 +383,56 @@ featuresRouter.post("/", async (c) => {
     formattedTags = tags;
   }
 
-  const newId = crypto.randomUUID();
+  const newId = inputId || crypto.randomUUID();
 
   // Find or create default column
-  const existingCol = await db
-    .select()
-    .from(schema.columns)
-    .where(
-      eq(
-        schema.columns.boardId,
-        db
-          .select({ id: schema.boards.id })
-          .from(schema.boards)
-          .where(eq(schema.boards.projectId, projectId))
-          .limit(1)
-      )
-    )
-    .limit(1)
-    .get();
-
-  let columnId = existingCol?.id;
-
+  let columnId = inputColumnId;
   if (!columnId) {
-    // Check if project has a board
-    const existingBoard = await db
+    const existingCol = await db
       .select()
-      .from(schema.boards)
-      .where(eq(schema.boards.projectId, projectId))
+      .from(schema.columns)
+      .where(
+        eq(
+          schema.columns.boardId,
+          db
+            .select({ id: schema.boards.id })
+            .from(schema.boards)
+            .where(eq(schema.boards.projectId, projectId))
+            .limit(1)
+        )
+      )
       .limit(1)
       .get();
 
-    let boardId = existingBoard?.id;
-    if (!boardId) {
-      boardId = crypto.randomUUID();
-      await db.insert(schema.boards).values({
-        id: boardId,
-        projectId,
-        name: "Product Roadmap Board",
+    columnId = existingCol?.id;
+
+    if (!columnId) {
+      // Check if project has a board
+      const existingBoard = await db
+        .select()
+        .from(schema.boards)
+        .where(eq(schema.boards.projectId, projectId))
+        .limit(1)
+        .get();
+
+      let boardId = existingBoard?.id;
+      if (!boardId) {
+        boardId = crypto.randomUUID();
+        await db.insert(schema.boards).values({
+          id: boardId,
+          projectId,
+          name: "Product Roadmap Board",
+        });
+      }
+
+      columnId = crypto.randomUUID();
+      await db.insert(schema.columns).values({
+        id: columnId,
+        boardId,
+        name: "Planned",
+        order: 0,
       });
     }
-
-    columnId = crypto.randomUUID();
-    await db.insert(schema.columns).values({
-      id: columnId,
-      boardId,
-      name: "Backlog",
-      order: 0,
-    });
   }
 
   await db.insert(schema.tasks).values({
@@ -400,14 +441,17 @@ featuresRouter.post("/", async (c) => {
     columnId,
     title,
     description: description || "",
-    taskType: "feature",
-    status: "Under Review", // Default status matching UI tabs
+    taskType: inputTaskType || "feature",
+    status: inputStatus || "Under Review", // Default status matching UI tabs
     category: category || "UI/UX",
-    priority: "Medium",
-    impact: 3,
-    effort: 3,
+    priority: inputPriority || "Medium",
+    impact: inputImpact ?? 3,
+    effort: inputEffort ?? 3,
+    userStory: inputUserStory || "",
+    acceptanceCriteria: inputAcceptanceCriteria || "",
     tags: formattedTags,
     requesterId: user.id,
+    assigneeId: inputAssigneeId ?? null,
     votes: 1, // Self upvote
     order: 0,
     updatedAt: new Date(),
@@ -595,7 +639,8 @@ ACCEPTANCE CRITERIA:
       if (responseText.includes("USER STORY:") && responseText.includes("ACCEPTANCE CRITERIA:")) {
         const parts = responseText.split("ACCEPTANCE CRITERIA:");
         generatedStory = parts[0].replace("USER STORY:", "").trim();
-        generatedCriteria = parts[1].trim();
+        const rawCriteria = parts[1].trim();
+        generatedCriteria = sanitizeGeneratedCriteria(rawCriteria);
         if (generatedStory.length > 0 && generatedCriteria.length > 0) {
           aiSucceeded = true;
         }
@@ -616,6 +661,9 @@ ACCEPTANCE CRITERIA:
       503
     );
   }
+
+  // Sanitize once more before persisting to D1
+  generatedCriteria = sanitizeGeneratedCriteria(generatedCriteria);
 
   // 4. Increment workspaceAiUsage for today (upsert deterministic ID)
   if (currentUsageRecord) {

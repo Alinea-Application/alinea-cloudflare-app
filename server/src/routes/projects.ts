@@ -121,9 +121,9 @@ projectsRouter.post('/', async (c) => {
   });
   
   await db.insert(schema.columns).values([
-    { id: crypto.randomUUID(), boardId, name: 'Unprocessed', order: 0 },
-    { id: crypto.randomUUID(), boardId, name: 'Under Review', order: 1 },
-    { id: crypto.randomUUID(), boardId, name: 'Planned', order: 2 },
+    { id: crypto.randomUUID(), boardId, name: 'Planned', order: 0 },
+    { id: crypto.randomUUID(), boardId, name: 'In Progress', order: 1 },
+    { id: crypto.randomUUID(), boardId, name: 'In Review', order: 2 },
     { id: crypto.randomUUID(), boardId, name: 'Done', order: 3 },
   ]);
 

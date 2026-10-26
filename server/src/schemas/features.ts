@@ -22,10 +22,19 @@ export type FeaturePriority = (typeof FEATURE_PRIORITIES)[number];
 
 // Schema for feature request creation
 export const createFeatureSchema = v.object({
+  id: v.optional(v.string()),
   title: v.string([v.minLength(1, "Title is required")]),
   description: v.optional(v.string()),
   projectId: v.string([v.minLength(1, "projectId is required")]),
+  columnId: v.optional(v.string()),
+  status: v.optional(v.string()),
+  taskType: v.optional(v.string()),
   category: v.optional(v.picklist(FEATURE_CATEGORIES), "UI/UX"),
+  priority: v.optional(v.picklist(FEATURE_PRIORITIES)),
+  impact: v.optional(v.number([v.minValue(1), v.maxValue(5)])),
+  effort: v.optional(v.number([v.minValue(1), v.maxValue(5)])),
+  userStory: v.optional(v.string()),
+  acceptanceCriteria: v.optional(v.string()),
   tags: v.optional(v.union([v.string(), v.array(v.string())])),
   assigneeId: v.optional(v.nullable(v.string())),
 });

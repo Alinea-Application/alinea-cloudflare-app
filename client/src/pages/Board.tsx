@@ -44,6 +44,9 @@ import {
   Zap,
   Flame,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -67,6 +70,7 @@ export interface Task {
   requesterName?: string;
   requesterEmail?: string;
   tags?: string | string[];
+  archived?: boolean;
 }
 
 interface CriteriaItem {
@@ -87,30 +91,40 @@ function parseCriteria(criteriaText?: string): CriteriaItem[] {
     return [];
   }
 
-  const lines = criteriaText.split('\n').map(l => l.trim()).filter(Boolean);
-  return lines.map((line, idx) => {
-    const checkboxMatch = line.match(/^[-*]?\s*\[([ xX])\]\s*(.*)$/);
+  const lines = criteriaText.split('\n');
+  const items: CriteriaItem[] = [];
+
+  lines.forEach((rawLine, idx) => {
+    let line = rawLine.trim();
+    if (!line) return;
+
+    let completed = false;
+    // Strip checkbox if present
+    const checkboxMatch = line.match(/^[-*•]?\s*\[([ xX])\]\s*(.*)$/);
     if (checkboxMatch) {
-      return {
-        id: `crit-${idx}-${line.slice(0, 8).replace(/\W/g, '')}`,
-        text: checkboxMatch[2] || line,
-        completed: checkboxMatch[1].toLowerCase() === 'x',
-      };
+      completed = checkboxMatch[1].toLowerCase() === 'x';
+      line = checkboxMatch[2] || '';
     }
-    const bulletMatch = line.match(/^(\d+\.|-|\*)\s*(.*)$/);
-    if (bulletMatch) {
-      return {
-        id: `crit-${idx}-${line.slice(0, 8).replace(/\W/g, '')}`,
-        text: bulletMatch[2] || line,
-        completed: false,
-      };
+
+    // Strip bullet if present
+    line = line.replace(/^(\d+\.|[-*•+])\s*/, '');
+
+    // Strip residual leading symbols (colons, dashes, asterisks, bullets, spaces)
+    line = line.replace(/^[-*•:\s]+/, '').trim();
+
+    // Discard empty lines, bare symbols (*, -, •), or strings with length <= 1
+    if (!line || line.length <= 1 || line === '*' || line === '-' || line === '•') {
+      return;
     }
-    return {
+
+    items.push({
       id: `crit-${idx}-${line.slice(0, 8).replace(/\W/g, '')}`,
       text: line,
-      completed: false,
-    };
+      completed,
+    });
   });
+
+  return items;
 }
 
 function checkDoneGate(task: Task, targetColumnName: string): { allowed: boolean; message?: string } {
@@ -132,10 +146,19 @@ function checkDoneGate(task: Task, targetColumnName: string): { allowed: boolean
 
 function mapColumnToStatus(columnName: string): string {
   const colName = columnName.toLowerCase();
+  if (colName.includes('under review')) return 'Under Review';
+  if (colName.includes('in review') || colName.includes('review')) return 'In Review';
   if (colName.includes('done') || colName.includes('released')) return 'Released';
-  if (colName.includes('review')) return 'In Review';
   if (colName.includes('progress')) return 'In Progress';
-  if (colName.includes('backlog') || colName.includes('to do') || colName.includes('planned')) return 'Planned';
+  if (
+    colName.includes('unprocessed') ||
+    colName.includes('todo') ||
+    colName.includes('to do') ||
+    colName.includes('backlog') ||
+    colName.includes('planned')
+  ) {
+    return 'Planned';
+  }
   return columnName;
 }
 
@@ -304,7 +327,7 @@ export default function Board() {
     return map;
   }, [dbFeatures]);
 
-  const [hideArchivedDone, setHideArchivedDone] = useState(() => localStorage.getItem('alinea_board_hide_done') === 'true');
+  const [showArchivedDone, setShowArchivedDone] = useState(false);
   const [isGeneratingCriteria, setIsGeneratingCriteria] = useState(false);
 
   const { data: teamData } = useQuery<{ members: Array<{ userId: string; name: string; email: string; image?: string; role: string }> }>({
@@ -541,7 +564,7 @@ export default function Board() {
       }
       const newStatus = targetCol ? mapColumnToStatus(targetCol.name) : task.status;
 
-      const updatedTask = { ...task, columnId: destination.droppableId, status: newStatus };
+      const updatedTask = { ...task, columnId: destination.droppableId, status: newStatus, archived: false };
 
       doc.transact(() => {
         yTasks.delete(taskIndex, 1);
@@ -902,6 +925,7 @@ export default function Board() {
       ...selectedTask,
       columnId: newColumnId,
       status,
+      archived: false,
     };
 
     setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
@@ -944,6 +968,8 @@ export default function Board() {
     const doc = ydocRef.current;
     const yTasks = doc.getArray<Task>('tasks');
     const creatorName = currentUser?.name || (currentUser?.email ? currentUser.email.split('@')[0] : 'Workspace Member');
+    const targetCol = selectedBoard?.columns.find(c => c.id === addToColumn);
+    const computedStatus = targetCol ? mapColumnToStatus(targetCol.name) : 'Planned';
     
     const newTask: Task = {
       id: crypto.randomUUID(),
@@ -951,20 +977,49 @@ export default function Board() {
       description: newDescription.trim(),
       columnId: addToColumn,
       order: yTasks.length,
+      taskType: 'feature',
       category: 'UI/UX',
       priority: 'Medium',
       impact: 3,
       effort: 3,
-      status: 'in_progress',
+      status: computedStatus,
       userStory: `As a user, I want to ${newTitle.trim().toLowerCase()}, so that requirements and quality standards are satisfied.`,
       acceptanceCriteria: '',
       requesterName: creatorName,
       requesterEmail: currentUser?.email,
+      archived: false,
     };
 
     doc.transact(() => {
       yTasks.push([newTask]);
     });
+
+    fetch(`${import.meta.env.VITE_API_URL || ''}/api/features`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: newTask.id,
+        projectId: currentProject.id,
+        columnId: newTask.columnId,
+        title: newTask.title,
+        description: newTask.description,
+        status: newTask.status,
+        taskType: 'feature',
+        category: newTask.category,
+        priority: newTask.priority,
+        impact: newTask.impact,
+        effort: newTask.effort,
+        userStory: newTask.userStory,
+        acceptanceCriteria: newTask.acceptanceCriteria,
+      }),
+    })
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: ['features', currentProject.id] });
+      })
+      .catch((err) => {
+        console.error('Failed to persist task to features API:', err);
+      });
     
     setNewTitle('');
     setNewDescription('');
@@ -972,7 +1027,7 @@ export default function Board() {
   };
 
   const handleInlineAdd = () => {
-    if (!inlineTaskTitle.trim() || !inlineAddingColumn || !ydocRef.current) {
+    if (!inlineTaskTitle.trim() || !inlineAddingColumn || !ydocRef.current || !currentProject) {
       setInlineAddingColumn(null);
       setInlineTaskTitle('');
       return;
@@ -980,6 +1035,8 @@ export default function Board() {
     const doc = ydocRef.current;
     const yTasks = doc.getArray<Task>('tasks');
     const creatorName = currentUser?.name || (currentUser?.email ? currentUser.email.split('@')[0] : 'Workspace Member');
+    const targetCol = selectedBoard?.columns.find(c => c.id === inlineAddingColumn);
+    const computedStatus = targetCol ? mapColumnToStatus(targetCol.name) : 'Planned';
 
     const newTask: Task = {
       id: crypto.randomUUID(),
@@ -987,19 +1044,49 @@ export default function Board() {
       description: '',
       columnId: inlineAddingColumn,
       order: yTasks.length,
+      taskType: 'feature',
       category: 'UI/UX',
       priority: 'Medium',
       impact: 3,
       effort: 3,
-      status: 'in_progress',
+      status: computedStatus,
       userStory: `As a user, I want to ${inlineTaskTitle.trim().toLowerCase()}, so that requirements and quality standards are satisfied.`,
       acceptanceCriteria: '',
       requesterName: creatorName,
       requesterEmail: currentUser?.email,
+      archived: false,
     };
     doc.transact(() => {
       yTasks.push([newTask]);
     });
+
+    fetch(`${import.meta.env.VITE_API_URL || ''}/api/features`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: newTask.id,
+        projectId: currentProject.id,
+        columnId: newTask.columnId,
+        title: newTask.title,
+        description: newTask.description,
+        status: newTask.status,
+        taskType: 'feature',
+        category: newTask.category,
+        priority: newTask.priority,
+        impact: newTask.impact,
+        effort: newTask.effort,
+        userStory: newTask.userStory,
+        acceptanceCriteria: newTask.acceptanceCriteria,
+      }),
+    })
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: ['features', currentProject.id] });
+      })
+      .catch((err) => {
+        console.error('Failed to persist task to features API:', err);
+      });
+
     // Keep open to add rapidly
     setInlineTaskTitle('');
   };
@@ -1060,7 +1147,11 @@ export default function Board() {
                 className="flex flex-1 overflow-x-auto pb-4"
               >
                 {selectedBoard.columns.map((column, index) => {
+                  const isDoneCol = column.name.toLowerCase().includes('done') || column.name.toLowerCase().includes('released');
                   const columnTasks = tasks.filter(t => t.columnId === column.id);
+                  const visibleTasks = isDoneCol ? columnTasks.filter(t => !t.archived) : columnTasks;
+                  const archivedTasks = isDoneCol ? columnTasks.filter(t => !!t.archived) : [];
+                  const archivedCount = archivedTasks.length;
                   return (
                     <Draggable key={column.id} draggableId={column.id} index={index}>
                       {(provided, snapshot) => (
@@ -1101,28 +1192,38 @@ export default function Board() {
 
                               {(!editingColumnId || editingColumnId !== column.id) && (
                                 <span className={`shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full border ${column.color}`}>
-                                  {columnTasks.length}
+                                  {visibleTasks.length}
                                 </span>
                               )}
                             </div>
                             <div className="flex items-center">
-                              {column.name.toLowerCase().includes('done') && (
+                              {isDoneCol && (
                                 <Button
                                   variant="ghost"
                                   size="sm"
+                                  disabled={visibleTasks.length === 0}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setHideArchivedDone((prev) => {
-                                      const next = !prev;
-                                      localStorage.setItem('alinea_board_hide_done', String(next));
-                                      return next;
+                                    if (!ydocRef.current || visibleTasks.length === 0) return;
+                                    const doc = ydocRef.current;
+                                    const yTasks = doc.getArray<Task>('tasks');
+                                    const targetIds = new Set(visibleTasks.map(t => t.id));
+                                    doc.transact(() => {
+                                      for (let i = 0; i < yTasks.length; i++) {
+                                        const current = yTasks.get(i);
+                                        if (current && targetIds.has(current.id)) {
+                                          yTasks.delete(i, 1);
+                                          yTasks.insert(i, [{ ...current, archived: true }]);
+                                        }
+                                      }
                                     });
+                                    toast.success(`Archived ${visibleTasks.length} completed card${visibleTasks.length === 1 ? '' : 's'}`);
                                   }}
                                   className="h-7 px-2 text-xs text-secondary-foreground hover:text-foreground flex items-center gap-1 mr-1"
-                                  title={hideArchivedDone ? "Show archived completed cards" : "Collapse completed cards from board view"}
+                                  title="Archive completed tasks from active board view"
                                 >
                                   <Archive className="w-3.5 h-3.5" />
-                                  <span className="text-[11px] font-medium">{hideArchivedDone ? "Show" : "Archive"}</span>
+                                  <span className="text-[11px] font-medium">Archive completed</span>
                                 </Button>
                               )}
                               <Button 
@@ -1147,31 +1248,7 @@ export default function Board() {
                                   snapshot.isDraggingOver ? 'bg-primary-container/30' : ''
                                 }`}
                               >
-                                {column.name.toLowerCase().includes('done') && hideArchivedDone && columnTasks.length > 0 ? (
-                                  <div className="p-4 bg-surface-canvas border border-dashed border-border rounded-xl text-center flex flex-col items-center gap-2 my-2">
-                                    <Archive className="w-5 h-5 text-muted-foreground" />
-                                    <div className="space-y-0.5">
-                                      <span className="text-xs font-semibold text-foreground block">
-                                        {columnTasks.length} Completed Card{columnTasks.length > 1 ? 's' : ''} Archived
-                                      </span>
-                                      <span className="text-[11px] text-muted-foreground block">
-                                        Retained permanently in Feedback &gt; Released
-                                      </span>
-                                    </div>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => {
-                                        setHideArchivedDone(false);
-                                        localStorage.setItem('alinea_board_hide_done', 'false');
-                                      }}
-                                      className="text-xs h-7 text-primary border-primary/30 hover:bg-primary/10 mt-1"
-                                    >
-                                      Expand Cards
-                                    </Button>
-                                  </div>
-                                ) : (
-                                  columnTasks.map((task, taskIndex) => {
+                                {visibleTasks.map((task, taskIndex) => {
                                   const enriched = enrichTask(task);
                                   const criteriaSummary = getCriteriaSummary(enriched.acceptanceCriteria);
                                   return (
@@ -1181,7 +1258,7 @@ export default function Board() {
                                           ref={provided.innerRef}
                                           {...provided.draggableProps}
                                           onClick={() => handleCardClick(task)}
-                                          className={`p-3 bg-surface-canvas border border-border rounded-lg group transition-shadow mb-2 cursor-pointer ${
+                                          className={`p-3 bg-surface-canvas border border-border rounded-lg group transition-shadow mb-2 cursor-pointer w-full min-w-0 overflow-hidden break-words ${
                                             snapshot.isDragging ? 'shadow-lg border-primary ring-2 ring-primary/20' : 'hover:shadow-sm hover:border-primary/50'
                                           }`}
                                         >
@@ -1194,9 +1271,9 @@ export default function Board() {
                                               <GripVertical className="w-4 h-4" />
                                             </div>
                                             <div className="flex-1 min-w-0 pr-6">
-                                              <h4 className="font-medium text-[13px] text-foreground mb-1 leading-tight">{task.title}</h4>
+                                              <h4 className="font-medium text-[13px] text-foreground mb-1 leading-tight break-words line-clamp-2 min-w-0">{task.title}</h4>
                                               {task.description && (
-                                                <p className="text-[12px] text-secondary-foreground line-clamp-2 leading-relaxed mb-2">{task.description}</p>
+                                                <p className="text-[12px] text-secondary-foreground line-clamp-2 leading-relaxed mb-2 break-words min-w-0">{task.description}</p>
                                               )}
                                               
                                               {/* Badges on card */}
@@ -1264,8 +1341,7 @@ export default function Board() {
                                       )}
                                     </Draggable>
                                   );
-                                })
-                              )}
+                                })}
                                 {provided.placeholder}
                                 
                                 {/* Inline Quick Add Task Skeleton */}
@@ -1295,7 +1371,69 @@ export default function Board() {
                                   </Button>
                                 )}
                                 
-                                {columnTasks.length === 0 && !snapshot.isDraggingOver && (
+                                {/* Expandable Archived Footer for Done column */}
+                                {isDoneCol && archivedCount > 0 && (
+                                  <div className="mt-3 pt-2 border-t border-border/60">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => setShowArchivedDone(prev => !prev)}
+                                      className="w-full flex items-center justify-between text-xs text-muted-foreground hover:text-foreground h-7 px-2 hover:bg-surface-highest rounded"
+                                    >
+                                      <span className="flex items-center gap-1.5 font-medium">
+                                        <Archive className="w-3.5 h-3.5" />
+                                        Archived ({archivedCount})
+                                      </span>
+                                      {showArchivedDone ? (
+                                        <ChevronUp className="w-3.5 h-3.5" />
+                                      ) : (
+                                        <ChevronDown className="w-3.5 h-3.5" />
+                                      )}
+                                    </Button>
+                                    {showArchivedDone && (
+                                      <div className="space-y-1.5 mt-2">
+                                        {archivedTasks.map((task) => (
+                                          <div
+                                            key={task.id}
+                                            onClick={() => handleCardClick(task)}
+                                            className="p-2.5 bg-surface/50 border border-border/70 rounded-md cursor-pointer hover:border-border transition-colors text-left group/archived flex items-center justify-between gap-2"
+                                          >
+                                            <h5 className="font-medium text-xs text-muted-foreground line-clamp-2 break-words flex-1 min-w-0">
+                                              {task.title}
+                                            </h5>
+                                            <Button
+                                              variant="ghost"
+                                              size="icon"
+                                              className="h-6 w-6 text-muted-foreground hover:text-foreground shrink-0 opacity-70 group-hover/archived:opacity-100 transition-opacity"
+                                              title="Restore card to visible board"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (!ydocRef.current) return;
+                                                const doc = ydocRef.current;
+                                                const yTasks = doc.getArray<Task>('tasks');
+                                                doc.transact(() => {
+                                                  for (let i = 0; i < yTasks.length; i++) {
+                                                    const current = yTasks.get(i);
+                                                    if (current && current.id === task.id) {
+                                                      yTasks.delete(i, 1);
+                                                      yTasks.insert(i, [{ ...current, archived: false }]);
+                                                      break;
+                                                    }
+                                                  }
+                                                });
+                                                toast.success("Card restored to active board");
+                                              }}
+                                            >
+                                              <Undo2 className="w-3 h-3" />
+                                            </Button>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+
+                                {visibleTasks.length === 0 && (!isDoneCol || !showArchivedDone || archivedCount === 0) && !snapshot.isDraggingOver && (
                                   <div className="flex-1 flex items-center justify-center text-[12px] text-secondary-foreground py-8">
                                     Drop items here
                                   </div>
@@ -1570,17 +1708,17 @@ export default function Board() {
                     <span>Formatted User Story</span>
                   </div>
                   <div className="grid grid-cols-1 gap-2.5 text-sm bg-surface p-3 rounded-md border border-border/60">
-                    <div className="flex items-start gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
                       <span className="font-bold text-primary shrink-0 min-w-[70px]">As a:</span>
-                      <span className="text-foreground leading-relaxed">{story.asA}</span>
+                      <span className="text-foreground leading-relaxed break-words min-w-0">{story.asA}</span>
                     </div>
-                    <div className="flex items-start gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
                       <span className="font-bold text-primary shrink-0 min-w-[70px]">I want:</span>
-                      <span className="text-foreground leading-relaxed">{story.iWant}</span>
+                      <span className="text-foreground leading-relaxed break-words min-w-0">{story.iWant}</span>
                     </div>
-                    <div className="flex items-start gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
                       <span className="font-bold text-primary shrink-0 min-w-[70px]">So that:</span>
-                      <span className="text-foreground leading-relaxed">{story.soThat}</span>
+                      <span className="text-foreground leading-relaxed break-words min-w-0">{story.soThat}</span>
                     </div>
                   </div>
                 </div>
@@ -1622,7 +1760,20 @@ export default function Board() {
                     </div>
                   </div>
 
-                  {criteria.length > 0 ? (
+                  {isGeneratingCriteria ? (
+                    <div className="space-y-3 py-2">
+                      <div className="flex items-center gap-2 text-xs font-medium text-primary animate-pulse">
+                        <Sparkles className="w-3.5 h-3.5 animate-spin" />
+                        <span>Sofia AI is drafting testable acceptance criteria...</span>
+                      </div>
+                      <div className="space-y-2">
+                        <Skeleton className="h-9 w-full rounded-md bg-surface-highest/60" />
+                        <Skeleton className="h-9 w-full rounded-md bg-surface-highest/60" />
+                        <Skeleton className="h-9 w-full rounded-md bg-surface-highest/60" />
+                        <Skeleton className="h-9 w-full rounded-md bg-surface-highest/60" />
+                      </div>
+                    </div>
+                  ) : criteria.length > 0 ? (
                     <>
                       {/* Progress bar */}
                       <div className="w-full bg-surface-highest h-1.5 rounded-full overflow-hidden">
@@ -1635,13 +1786,13 @@ export default function Board() {
                       {/* Checklist items */}
                       <div className="space-y-1.5 pt-1">
                         {criteria.map((item) => (
-                          <div key={item.id} className="flex items-center gap-1 group/crit">
+                          <div key={item.id} className="flex items-center gap-1 group/crit min-w-0">
                             <Button
                               variant="ghost"
                               role="checkbox"
                               aria-checked={item.completed}
                               onClick={() => handleToggleCriteria(item.id)}
-                              className={`flex-1 justify-start h-auto p-2.5 rounded-md text-left transition-colors flex items-start gap-3 hover:bg-surface-highest ${
+                              className={`flex-1 justify-start h-auto p-2.5 rounded-md text-left transition-colors flex items-start gap-3 hover:bg-surface-highest min-w-0 break-words ${
                                 item.completed ? 'bg-surface/40' : 'bg-surface border border-border/50'
                               }`}
                             >
@@ -1652,7 +1803,7 @@ export default function Board() {
                               }`}>
                                 {item.completed && <Check className="w-3 h-3 stroke-[3]" />}
                               </div>
-                              <span className={`text-xs leading-normal select-none flex-1 text-left ${
+                              <span className={`text-xs leading-normal select-none flex-1 text-left min-w-0 break-words ${
                                 item.completed ? 'line-through text-muted-foreground' : 'text-foreground font-medium'
                               }`}>
                                 {item.text}
