@@ -113,8 +113,33 @@ featuresRouter.get("/", async (c) => {
   }
 
   const allFeatures = await db
-    .select()
+    .select({
+      id: schema.tasks.id,
+      projectId: schema.tasks.projectId,
+      columnId: schema.tasks.columnId,
+      sprintId: schema.tasks.sprintId,
+      title: schema.tasks.title,
+      description: schema.tasks.description,
+      taskType: schema.tasks.taskType,
+      status: schema.tasks.status,
+      category: schema.tasks.category,
+      priority: schema.tasks.priority,
+      impact: schema.tasks.impact,
+      effort: schema.tasks.effort,
+      votes: schema.tasks.votes,
+      acceptanceCriteria: schema.tasks.acceptanceCriteria,
+      userStory: schema.tasks.userStory,
+      tags: schema.tasks.tags,
+      order: schema.tasks.order,
+      requesterId: schema.tasks.requesterId,
+      assigneeId: schema.tasks.assigneeId,
+      requesterName: schema.user.name,
+      requesterEmail: schema.user.email,
+      createdAt: schema.tasks.createdAt,
+      updatedAt: schema.tasks.updatedAt,
+    })
     .from(schema.tasks)
+    .leftJoin(schema.user, eq(schema.tasks.requesterId, schema.user.id))
     .where(and(...conditions))
     .orderBy(desc(schema.tasks.votes));
 
@@ -218,8 +243,33 @@ featuresRouter.post("/", async (c) => {
   });
 
   const createdFeature = await db
-    .select()
+    .select({
+      id: schema.tasks.id,
+      projectId: schema.tasks.projectId,
+      columnId: schema.tasks.columnId,
+      sprintId: schema.tasks.sprintId,
+      title: schema.tasks.title,
+      description: schema.tasks.description,
+      taskType: schema.tasks.taskType,
+      status: schema.tasks.status,
+      category: schema.tasks.category,
+      priority: schema.tasks.priority,
+      impact: schema.tasks.impact,
+      effort: schema.tasks.effort,
+      votes: schema.tasks.votes,
+      acceptanceCriteria: schema.tasks.acceptanceCriteria,
+      userStory: schema.tasks.userStory,
+      tags: schema.tasks.tags,
+      order: schema.tasks.order,
+      requesterId: schema.tasks.requesterId,
+      assigneeId: schema.tasks.assigneeId,
+      requesterName: schema.user.name,
+      requesterEmail: schema.user.email,
+      createdAt: schema.tasks.createdAt,
+      updatedAt: schema.tasks.updatedAt,
+    })
     .from(schema.tasks)
+    .leftJoin(schema.user, eq(schema.tasks.requesterId, schema.user.id))
     .where(and(eq(schema.tasks.id, newId), eq(schema.tasks.projectId, projectId)))
     .get();
 
@@ -535,8 +585,33 @@ featuresRouter.patch("/:id", async (c) => {
     );
 
   const updated = await db
-    .select()
+    .select({
+      id: schema.tasks.id,
+      projectId: schema.tasks.projectId,
+      columnId: schema.tasks.columnId,
+      sprintId: schema.tasks.sprintId,
+      title: schema.tasks.title,
+      description: schema.tasks.description,
+      taskType: schema.tasks.taskType,
+      status: schema.tasks.status,
+      category: schema.tasks.category,
+      priority: schema.tasks.priority,
+      impact: schema.tasks.impact,
+      effort: schema.tasks.effort,
+      votes: schema.tasks.votes,
+      acceptanceCriteria: schema.tasks.acceptanceCriteria,
+      userStory: schema.tasks.userStory,
+      tags: schema.tasks.tags,
+      order: schema.tasks.order,
+      requesterId: schema.tasks.requesterId,
+      assigneeId: schema.tasks.assigneeId,
+      requesterName: schema.user.name,
+      requesterEmail: schema.user.email,
+      createdAt: schema.tasks.createdAt,
+      updatedAt: schema.tasks.updatedAt,
+    })
     .from(schema.tasks)
+    .leftJoin(schema.user, eq(schema.tasks.requesterId, schema.user.id))
     .where(
       and(
         eq(schema.tasks.id, featureId),

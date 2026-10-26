@@ -31,6 +31,7 @@ function App() {
         <Route path="triage" element={<Triage />} />
         <Route path="settings" element={<Settings />} />
         <Route path="settings/profile" element={<Profile />} />
+        <Route path="profile" element={<Navigate to="settings/profile" replace />} />
         <Route path="team" element={<Team />} />
         <Route path="boards" element={<Navigate to="features" replace />} />
       </Route>

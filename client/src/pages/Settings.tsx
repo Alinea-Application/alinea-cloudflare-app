@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useProjectStore } from '../store/projectStore';
 import { Button } from '../components/ui/button';
@@ -143,6 +143,18 @@ export default function Settings() {
   return (
     <div className="w-full flex flex-col gap-8 pb-12 animate-in fade-in duration-300">
       <div>
+        <div className="flex items-center gap-3 mb-2">
+          <span className="text-sm font-semibold text-primary border-b-2 border-primary pb-1">
+            Workspace Settings
+          </span>
+          <span className="text-secondary-foreground text-xs">/</span>
+          <Link
+            to={`/${currentProject?.slug || ''}/settings/profile`}
+            className="text-sm font-medium text-secondary-foreground hover:text-foreground pb-1 transition-colors"
+          >
+            Profile & Account
+          </Link>
+        </div>
         <h1 className="text-2xl font-bold text-foreground">Project Settings</h1>
         <p className="text-[14px] text-secondary-foreground mt-1">Manage settings, plan tier, and quotas for {currentProject.name}.</p>
       </div>

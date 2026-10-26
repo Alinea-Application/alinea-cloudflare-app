@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { 
   Settings, 
   LogOut,
@@ -26,6 +26,7 @@ export function DesktopSidebar({
   handleSignOut,
   setIsCreateOpen
 }: any) {
+  const navigate = useNavigate();
   return (
     <aside className="w-[260px] border-r border-border bg-surface-canvas flex-col hidden md:flex h-screen sticky top-0">
       {/* Project Switcher */}
@@ -124,7 +125,10 @@ export function DesktopSidebar({
               Account
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="cursor-pointer" onClick={() => {}}>
+            <DropdownMenuItem
+              className="cursor-pointer"
+              onClick={() => navigate(`/${currentProject?.slug || ''}/settings/profile`)}
+            >
               <Settings className="w-4 h-4 mr-2" />
               Profile Settings
             </DropdownMenuItem>

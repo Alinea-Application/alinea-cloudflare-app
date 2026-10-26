@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useProjectStore } from '../store/projectStore';
+import { authClient } from '../lib/auth-client';
 import * as Y from 'yjs';
 import YPartyKitProvider from 'y-partyserver/provider';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
@@ -72,13 +73,16 @@ interface CriteriaItem {
   completed: boolean;
 }
 
+export const STANDARD_DOD_PRESET = [
+  '- [ ] Implementation satisfies all specified user stories',
+  '- [ ] Unit, integration, and regression tests pass cleanly',
+  '- [ ] Accessible Cyber Slate WCAG 2.2 AAA contrast and keyboard navigation verified',
+  '- [ ] Edge sync and D1 persistence validated across sessions',
+].join('\n');
+
 function parseCriteria(criteriaText?: string): CriteriaItem[] {
   if (!criteriaText || !criteriaText.trim()) {
-    return [
-      { id: 'crit-0', text: 'Verify core feature functionality', completed: false },
-      { id: 'crit-1', text: 'Adhere to Cyber Slate WCAG 2.2 AAA tokens', completed: false },
-      { id: 'crit-2', text: 'Ensure full real-time Yjs and D1 sync', completed: false },
-    ];
+    return [];
   }
 
   const lines = criteriaText.split('\n').map(l => l.trim()).filter(Boolean);
@@ -86,7 +90,7 @@ function parseCriteria(criteriaText?: string): CriteriaItem[] {
     const checkboxMatch = line.match(/^[-*]?\s*\[([ xX])\]\s*(.*)$/);
     if (checkboxMatch) {
       return {
-        id: `crit-${idx}`,
+        id: `crit-${idx}-${line.slice(0, 8).replace(/\W/g, '')}`,
         text: checkboxMatch[2] || line,
         completed: checkboxMatch[1].toLowerCase() === 'x',
       };
@@ -94,13 +98,13 @@ function parseCriteria(criteriaText?: string): CriteriaItem[] {
     const bulletMatch = line.match(/^(\d+\.|-|\*)\s*(.*)$/);
     if (bulletMatch) {
       return {
-        id: `crit-${idx}`,
+        id: `crit-${idx}-${line.slice(0, 8).replace(/\W/g, '')}`,
         text: bulletMatch[2] || line,
         completed: false,
       };
     }
     return {
-      id: `crit-${idx}`,
+      id: `crit-${idx}-${line.slice(0, 8).replace(/\W/g, '')}`,
       text: line,
       completed: false,
     };
@@ -196,6 +200,8 @@ export default function Board() {
   const { currentProject } = useProjectStore();
   const projectId = currentProject?.id;
   const queryClient = useQueryClient();
+  const { data: session } = authClient.useSession();
+  const currentUser = session?.user;
   
   const [selectedBoard, setSelectedBoard] = useState<BoardType | null>(null);
   
@@ -287,12 +293,12 @@ export default function Board() {
       impact: task.impact ?? dbItem?.impact ?? 3,
       effort: task.effort ?? dbItem?.effort ?? 3,
       status: task.status || dbItem?.status || 'in_progress',
-      userStory: task.userStory || dbItem?.userStory || `As a developer, I want to ${task.title.toLowerCase()}, so that requirements and quality standards are satisfied.`,
-      acceptanceCriteria: task.acceptanceCriteria || dbItem?.acceptanceCriteria || `- [ ] Implement ${task.title}\n- [ ] Verify test coverage\n- [ ] Ensure WCAG AAA contrast compliance`,
-      requesterName: task.requesterName || dbItem?.requesterName || (dbItem?.requesterId ? `User ${dbItem.requesterId.slice(0, 8)}` : 'Lucas (Feedback Requester)'),
-      requesterEmail: task.requesterEmail || dbItem?.requesterEmail,
+      userStory: task.userStory || dbItem?.userStory || '',
+      acceptanceCriteria: task.acceptanceCriteria !== undefined ? task.acceptanceCriteria : (dbItem?.acceptanceCriteria || ''),
+      requesterName: task.requesterName || dbItem?.requesterName || (dbItem?.requesterId ? `User ${dbItem.requesterId.slice(0, 8)}` : (currentUser?.name || 'Workspace Member')),
+      requesterEmail: task.requesterEmail || dbItem?.requesterEmail || currentUser?.email,
     };
-  }, [dbFeaturesMap]);
+  }, [dbFeaturesMap, currentUser]);
 
   // Derive selectedTask reactively from latest tasks state
   const selectedTask = useMemo(() => {
@@ -828,8 +834,130 @@ export default function Board() {
           acceptanceCriteria: serialized,
         })
       });
+      queryClient.invalidateQueries({ queryKey: ['features', projectId] });
     } catch {
       // Graceful fallback
+    }
+  };
+
+  const handleDeleteCriterion = async (criterionId: string) => {
+    if (!selectedTask) return;
+    const currentItems = parseCriteria(selectedTask.acceptanceCriteria);
+    const updatedItems = currentItems.filter(item => item.id !== criterionId);
+    const serialized = serializeCriteria(updatedItems);
+
+    const updatedTask: Task = {
+      ...selectedTask,
+      acceptanceCriteria: serialized,
+    };
+
+    setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+
+    if (ydocRef.current) {
+      const doc = ydocRef.current;
+      const yTasks = doc.getArray<Task>('tasks');
+      const taskArray = yTasks.toJSON() as Task[];
+      const idx = taskArray.findIndex(t => t.id === updatedTask.id);
+      if (idx !== -1) {
+        doc.transact(() => {
+          yTasks.delete(idx, 1);
+          yTasks.insert(idx, [updatedTask]);
+        });
+      }
+    }
+
+    try {
+      await fetch(`${import.meta.env.VITE_API_URL || ''}/api/features/${updatedTask.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          acceptanceCriteria: serialized,
+        })
+      });
+      queryClient.invalidateQueries({ queryKey: ['features', projectId] });
+      toast.success('Criterion removed');
+    } catch {
+      // Graceful fallback
+    }
+  };
+
+  const handleApplyPreset = async (preset: string) => {
+    if (!selectedTask) return;
+    const updatedTask: Task = {
+      ...selectedTask,
+      acceptanceCriteria: preset,
+    };
+
+    setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+
+    if (ydocRef.current) {
+      const doc = ydocRef.current;
+      const yTasks = doc.getArray<Task>('tasks');
+      const taskArray = yTasks.toJSON() as Task[];
+      const idx = taskArray.findIndex(t => t.id === updatedTask.id);
+      if (idx !== -1) {
+        doc.transact(() => {
+          yTasks.delete(idx, 1);
+          yTasks.insert(idx, [updatedTask]);
+        });
+      }
+    }
+
+    try {
+      await fetch(`${import.meta.env.VITE_API_URL || ''}/api/features/${updatedTask.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          acceptanceCriteria: preset,
+        })
+      });
+      queryClient.invalidateQueries({ queryKey: ['features', projectId] });
+      toast.success('Applied Standard DoD Preset');
+    } catch {
+      // Graceful fallback
+    }
+  };
+
+  const handleUpdateTaskField = async (field: keyof Task, value: any) => {
+    if (!selectedTask) return;
+    const updatedTask: Task = {
+      ...selectedTask,
+      [field]: value,
+    };
+
+    // 1. React local state
+    setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+
+    // 2. Yjs CRDT broadcast
+    if (ydocRef.current) {
+      const doc = ydocRef.current;
+      const yTasks = doc.getArray<Task>('tasks');
+      const taskArray = yTasks.toJSON() as Task[];
+      const idx = taskArray.findIndex(t => t.id === updatedTask.id);
+      if (idx !== -1) {
+        doc.transact(() => {
+          yTasks.delete(idx, 1);
+          yTasks.insert(idx, [updatedTask]);
+        });
+      }
+    }
+
+    // 3. D1 SQLite persistence
+    try {
+      await fetch(`${import.meta.env.VITE_API_URL || ''}/api/features/${updatedTask.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          [field]: value,
+        }),
+      });
+      queryClient.invalidateQueries({ queryKey: ['features', projectId] });
+      toast.success(`Updated ${String(field)}`);
+    } catch {
+      toast.error(`Failed to update ${String(field)}`);
     }
   };
 
@@ -882,6 +1010,7 @@ export default function Board() {
 
     const doc = ydocRef.current;
     const yTasks = doc.getArray<Task>('tasks');
+    const creatorName = currentUser?.name || (currentUser?.email ? currentUser.email.split('@')[0] : 'Workspace Member');
     
     const newTask: Task = {
       id: crypto.randomUUID(),
@@ -894,9 +1023,10 @@ export default function Board() {
       impact: 3,
       effort: 3,
       status: 'in_progress',
-      userStory: `As a developer, I want to ${newTitle.trim().toLowerCase()}, so that requirements and quality standards are satisfied.`,
-      acceptanceCriteria: `- [ ] Implement ${newTitle.trim()}\n- [ ] Verify unit and integration test coverage\n- [ ] Confirm WCAG AAA contrast compliance`,
-      requesterName: 'Lucas (Feedback Requester)'
+      userStory: `As a user, I want to ${newTitle.trim().toLowerCase()}, so that requirements and quality standards are satisfied.`,
+      acceptanceCriteria: '',
+      requesterName: creatorName,
+      requesterEmail: currentUser?.email,
     };
 
     doc.transact(() => {
@@ -916,6 +1046,8 @@ export default function Board() {
     }
     const doc = ydocRef.current;
     const yTasks = doc.getArray<Task>('tasks');
+    const creatorName = currentUser?.name || (currentUser?.email ? currentUser.email.split('@')[0] : 'Workspace Member');
+
     const newTask: Task = {
       id: crypto.randomUUID(),
       title: inlineTaskTitle.trim(),
@@ -927,9 +1059,10 @@ export default function Board() {
       impact: 3,
       effort: 3,
       status: 'in_progress',
-      userStory: `As a developer, I want to ${inlineTaskTitle.trim().toLowerCase()}, so that requirements and quality standards are satisfied.`,
-      acceptanceCriteria: `- [ ] Implement ${inlineTaskTitle.trim()}\n- [ ] Verify test coverage and error handling\n- [ ] Check design token compliance`,
-      requesterName: 'Lucas (Feedback Requester)'
+      userStory: `As a user, I want to ${inlineTaskTitle.trim().toLowerCase()}, so that requirements and quality standards are satisfied.`,
+      acceptanceCriteria: '',
+      requesterName: creatorName,
+      requesterEmail: currentUser?.email,
     };
     doc.transact(() => {
       yTasks.push([newTask]);
@@ -1385,7 +1518,7 @@ export default function Board() {
             const completedCriteriaCount = criteria.filter(c => c.completed).length;
             const currentColumn = selectedBoard?.columns.find(c => c.id === selectedTask.columnId);
             const statusLabel = currentColumn?.name || selectedTask.status || 'In Progress';
-            const requester = selectedTask.requesterName || (selectedTask.requesterEmail ? selectedTask.requesterEmail.split('@')[0] : 'Lucas (Feedback Requester)');
+            const requester = selectedTask.requesterName || (selectedTask.requesterEmail ? selectedTask.requesterEmail.split('@')[0] : (currentUser?.name || 'Workspace Member'));
 
             return (
               <div className="flex flex-col gap-5">
@@ -1432,41 +1565,97 @@ export default function Board() {
                   )}
                 </DialogHeader>
 
-                {/* Badges Strip */}
-                <div className="flex flex-wrap items-center gap-2 pt-1 pb-1 border-y border-border">
-                  {/* Priority Badge */}
+                {/* Editable Metadata Strip */}
+                <div className="flex flex-wrap items-center gap-3 py-2 px-3 bg-surface-canvas rounded-lg border border-border">
+                  {/* Priority Selector */}
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs text-muted-foreground font-medium">Priority:</span>
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${getPriorityBadgeClass(selectedTask.priority)}`}>
-                      {selectedTask.priority || 'Medium'}
-                    </span>
+                    <Select
+                      value={selectedTask.priority || 'Medium'}
+                      onValueChange={(val) => handleUpdateTaskField('priority', val)}
+                    >
+                      <SelectTrigger className="h-7 text-xs w-[110px] bg-surface border-border font-semibold">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Critical" className="text-xs text-red-400 font-semibold">Critical</SelectItem>
+                        <SelectItem value="High" className="text-xs text-amber-400 font-semibold">High</SelectItem>
+                        <SelectItem value="Medium" className="text-xs text-primary font-semibold">Medium</SelectItem>
+                        <SelectItem value="Low" className="text-xs text-secondary-foreground font-semibold">Low</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
 
-                  {/* Category Badge */}
+                  {/* Category Selector */}
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-muted-foreground font-medium">Category:</span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-md border text-[#a5b4fc] bg-[#a5b4fc]/15 border-[#a5b4fc]/30 flex items-center gap-1">
-                      <Tag className="w-3 h-3" />
-                      {selectedTask.category || 'UI/UX'}
+                    <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
+                      <Tag className="w-3.5 h-3.5 text-[#a5b4fc]" />
+                      Category:
                     </span>
+                    <Select
+                      value={selectedTask.category || 'UI/UX'}
+                      onValueChange={(val) => handleUpdateTaskField('category', val)}
+                    >
+                      <SelectTrigger className="h-7 text-xs w-[125px] bg-surface border-border font-semibold text-[#a5b4fc]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="UI/UX" className="text-xs">UI/UX</SelectItem>
+                        <SelectItem value="Integration" className="text-xs">Integration</SelectItem>
+                        <SelectItem value="Reporting" className="text-xs">Reporting</SelectItem>
+                        <SelectItem value="Security" className="text-xs">Security</SelectItem>
+                        <SelectItem value="Performance" className="text-xs">Performance</SelectItem>
+                        <SelectItem value="Mobile" className="text-xs">Mobile</SelectItem>
+                        <SelectItem value="Backend" className="text-xs">Backend</SelectItem>
+                        <SelectItem value="Infrastructure" className="text-xs">Infrastructure</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
 
-                  {/* Impact Badge */}
+                  {/* Impact Selector */}
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-muted-foreground font-medium">Impact:</span>
-                    <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-surface-highest text-secondary-foreground border border-border flex items-center gap-1">
-                      <Flame className="w-3 h-3 text-amber-400" />
-                      {selectedTask.impact || 3}/5
+                    <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
+                      <Flame className="w-3.5 h-3.5 text-amber-400" />
+                      Impact:
                     </span>
+                    <Select
+                      value={String(selectedTask.impact ?? 3)}
+                      onValueChange={(val) => handleUpdateTaskField('impact', Number(val))}
+                    >
+                      <SelectTrigger className="h-7 text-xs w-[115px] bg-surface border-border font-medium">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="1" className="text-xs">1 - Minimal</SelectItem>
+                        <SelectItem value="2" className="text-xs">2 - Low</SelectItem>
+                        <SelectItem value="3" className="text-xs">3 - Moderate</SelectItem>
+                        <SelectItem value="4" className="text-xs">4 - High</SelectItem>
+                        <SelectItem value="5" className="text-xs">5 - Critical</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
 
-                  {/* Effort Badge */}
+                  {/* Effort Selector */}
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-muted-foreground font-medium">Effort:</span>
-                    <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-surface-highest text-secondary-foreground border border-border flex items-center gap-1">
-                      <Zap className="w-3 h-3 text-primary" />
-                      {selectedTask.effort || 3} pts
+                    <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
+                      <Zap className="w-3.5 h-3.5 text-primary" />
+                      Effort:
                     </span>
+                    <Select
+                      value={String(selectedTask.effort ?? 3)}
+                      onValueChange={(val) => handleUpdateTaskField('effort', Number(val))}
+                    >
+                      <SelectTrigger className="h-7 text-xs w-[115px] bg-surface border-border font-medium">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="1" className="text-xs">1 pt (Quick)</SelectItem>
+                        <SelectItem value="2" className="text-xs">2 pts (Small)</SelectItem>
+                        <SelectItem value="3" className="text-xs">3 pts (Medium)</SelectItem>
+                        <SelectItem value="4" className="text-xs">4 pts (Large)</SelectItem>
+                        <SelectItem value="5" className="text-xs">5 pts (Epic)</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
 
@@ -1481,7 +1670,10 @@ export default function Board() {
                         Origin Traceability
                       </div>
                       <div className="text-sm font-medium text-foreground">
-                        Requested by <span className="font-semibold text-primary">{requester}</span>
+                        Created by <span className="font-semibold text-primary">{requester}</span>
+                        {selectedTask.requesterEmail && (
+                          <span className="text-xs text-muted-foreground ml-1.5">({selectedTask.requesterEmail})</span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1517,52 +1709,97 @@ export default function Board() {
 
                 {/* Interactive Acceptance Criteria Checklist */}
                 <div className="bg-surface-canvas border border-border rounded-lg p-4 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
                     <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                       <CheckCircle2 className="w-4 h-4 text-primary" />
                       <span>Acceptance Criteria</span>
                     </div>
-                    <span className="text-xs font-semibold text-secondary-foreground">
-                      {completedCriteriaCount} of {criteria.length} completed
-                    </span>
-                  </div>
-
-                  {/* Progress bar */}
-                  <div className="w-full bg-surface-highest h-1.5 rounded-full overflow-hidden">
-                    <div 
-                      className="bg-primary h-full transition-all duration-300 rounded-full"
-                      style={{ width: `${criteria.length > 0 ? (completedCriteriaCount / criteria.length) * 100 : 0}%` }}
-                    />
-                  </div>
-
-                  {/* Checklist items */}
-                  <div className="space-y-1.5 pt-1">
-                    {criteria.map((item) => (
-                      <Button
-                        key={item.id}
-                        variant="ghost"
-                        role="checkbox"
-                        aria-checked={item.completed}
-                        onClick={() => handleToggleCriteria(item.id)}
-                        className={`w-full justify-start h-auto p-2.5 rounded-md text-left transition-colors flex items-start gap-3 hover:bg-surface-highest ${
-                          item.completed ? 'bg-surface/40' : 'bg-surface border border-border/50'
-                        }`}
-                      >
-                        <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
-                          item.completed 
-                            ? 'bg-primary border-primary text-primary-foreground' 
-                            : 'border-border bg-surface-canvas hover:border-primary'
-                        }`}>
-                          {item.completed && <Check className="w-3 h-3 stroke-[3]" />}
-                        </div>
-                        <span className={`text-xs leading-normal select-none flex-1 text-left ${
-                          item.completed ? 'line-through text-muted-foreground' : 'text-foreground font-medium'
-                        }`}>
-                          {item.text}
+                    <div className="flex items-center gap-2">
+                      {criteria.length > 0 && (
+                        <span className="text-xs font-semibold text-secondary-foreground">
+                          {completedCriteriaCount} of {criteria.length} completed
                         </span>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleApplyPreset(STANDARD_DOD_PRESET)}
+                        className="h-6 text-[11px] px-2 text-primary border-primary/30 hover:bg-primary/10 flex items-center gap-1"
+                        title="Load standard Definition of Done checklist"
+                      >
+                        <Zap className="w-3 h-3" />
+                        Apply DoD Preset
                       </Button>
-                    ))}
+                    </div>
                   </div>
+
+                  {criteria.length > 0 ? (
+                    <>
+                      {/* Progress bar */}
+                      <div className="w-full bg-surface-highest h-1.5 rounded-full overflow-hidden">
+                        <div 
+                          className="bg-primary h-full transition-all duration-300 rounded-full"
+                          style={{ width: `${(completedCriteriaCount / criteria.length) * 100}%` }}
+                        />
+                      </div>
+
+                      {/* Checklist items */}
+                      <div className="space-y-1.5 pt-1">
+                        {criteria.map((item) => (
+                          <div key={item.id} className="flex items-center gap-1 group/crit">
+                            <Button
+                              variant="ghost"
+                              role="checkbox"
+                              aria-checked={item.completed}
+                              onClick={() => handleToggleCriteria(item.id)}
+                              className={`flex-1 justify-start h-auto p-2.5 rounded-md text-left transition-colors flex items-start gap-3 hover:bg-surface-highest ${
+                                item.completed ? 'bg-surface/40' : 'bg-surface border border-border/50'
+                              }`}
+                            >
+                              <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                                item.completed 
+                                  ? 'bg-primary border-primary text-primary-foreground' 
+                                  : 'border-border bg-surface-canvas hover:border-primary'
+                              }`}>
+                                {item.completed && <Check className="w-3 h-3 stroke-[3]" />}
+                              </div>
+                              <span className={`text-xs leading-normal select-none flex-1 text-left ${
+                                item.completed ? 'line-through text-muted-foreground' : 'text-foreground font-medium'
+                              }`}>
+                                {item.text}
+                              </span>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleDeleteCriterion(item.id)}
+                              title="Delete criterion"
+                              className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0 opacity-70 group-hover/crit:opacity-100 transition-opacity"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center p-6 text-center border border-dashed border-border rounded-lg bg-surface/50 gap-2.5">
+                      <CheckCircle2 className="w-8 h-8 text-muted-foreground/60" />
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-semibold text-foreground">No acceptance criteria defined</p>
+                        <p className="text-[11px] text-muted-foreground">Start fresh with your own criteria or apply the standard team Definition of Done.</p>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleApplyPreset(STANDARD_DOD_PRESET)}
+                        className="text-xs h-7 text-primary border-primary/30 hover:bg-primary/10 flex items-center gap-1.5 mt-1"
+                      >
+                        <Zap className="w-3.5 h-3.5" />
+                        Apply Standard DoD Preset
+                      </Button>
+                    </div>
+                  )}
 
                   {/* Add Criterion Input */}
                   <div className="flex items-center gap-2 pt-2">

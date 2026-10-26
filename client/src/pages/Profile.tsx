@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useProjectStore } from '../store/projectStore';
 import { authClient } from '../lib/auth-client';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { toast } from 'sonner';
 
-export default function Settings() {
+export default function Profile() {
+  const { currentProject } = useProjectStore();
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>(() => {
     return (localStorage.getItem('theme') as 'light' | 'dark' | 'system') || 'system';
   });
@@ -130,8 +133,23 @@ export default function Settings() {
   const hasPassword = accounts.some((a) => a.providerId === 'credential');
 
   return (
-    <div className="w-full flex flex-col gap-8 pb-12">
-      <h1 className="text-2xl font-bold text-foreground">Settings</h1>
+    <div className="w-full flex flex-col gap-8 pb-12 animate-in fade-in duration-300">
+      <div>
+        <div className="flex items-center gap-3 mb-2">
+          <Link
+            to={`/${currentProject?.slug || ''}/settings`}
+            className="text-sm font-medium text-secondary-foreground hover:text-foreground pb-1 transition-colors"
+          >
+            Workspace Settings
+          </Link>
+          <span className="text-secondary-foreground text-xs">/</span>
+          <span className="text-sm font-semibold text-primary border-b-2 border-primary pb-1">
+            Profile & Account
+          </span>
+        </div>
+        <h1 className="text-2xl font-bold text-foreground">Profile & Account Settings</h1>
+        <p className="text-[14px] text-secondary-foreground mt-1">Manage personal preferences, theme appearance, and authentication methods.</p>
+      </div>
       
       {/* Appearance Section */}
       <div className="flex flex-col gap-4 bg-surface border border-border p-6 rounded-xl shadow-sm">

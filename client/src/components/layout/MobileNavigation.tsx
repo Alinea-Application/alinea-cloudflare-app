@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { 
   Settings, 
   LogOut,
@@ -30,6 +30,7 @@ export function MobileNavigation({
   setIsCreateOpen
 }: any) {
   const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
 
   return (
     <div className="md:hidden flex items-center">
@@ -143,7 +144,13 @@ export function MobileNavigation({
                   Account
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="cursor-pointer" onClick={() => setOpen(false)}>
+                <DropdownMenuItem
+                  className="cursor-pointer"
+                  onClick={() => {
+                    setOpen(false);
+                    navigate(`/${currentProject?.slug || ''}/settings/profile`);
+                  }}
+                >
                   <Settings className="w-4 h-4 mr-2" />
                   Profile Settings
                 </DropdownMenuItem>
