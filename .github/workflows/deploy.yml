@@ -18,12 +18,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
       - name: Install dependencies
         run: |
+          rm -f package-lock.json
           npm install
-          npm install --no-save @rolldown/binding-linux-x64-gnu
 
       - name: Build frontend
         run: npm run build --workspace client
@@ -44,7 +43,6 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy client/dist --project-name alinea-cloudflare-app-client
-
 
       - name: Deploy Server to Cloudflare Workers
         uses: cloudflare/wrangler-action@v3
