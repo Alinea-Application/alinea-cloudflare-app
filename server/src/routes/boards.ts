@@ -14,6 +14,13 @@ boardsRouter.use("*", async (c, next) => {
   await next();
 });
 
+const CANONICAL_COLUMNS = [
+  { name: 'Backlog', order: 0, color: 'text-foreground bg-surface border-border' },
+  { name: 'In Progress', order: 1, color: 'text-primary bg-primary/10 border-primary/20' },
+  { name: 'In Review', order: 2, color: 'text-purple-600 bg-purple-500/10 border-purple-500/20' },
+  { name: 'Done', order: 3, color: 'text-emerald-600 bg-emerald-500/10 border-emerald-500/20' }
+];
+
 async function verifyProjectMember(db: any, projectId: string, userId: string) {
   const member = await db.select().from(schema.projectMembers)
     .where(and(eq(schema.projectMembers.projectId, projectId), eq(schema.projectMembers.userId, userId)))
@@ -21,7 +28,7 @@ async function verifyProjectMember(db: any, projectId: string, userId: string) {
   return !!member;
 }
 
-// Get all boards and their columns for a project
+// Get all boards and their columns for a project (ensures single canonical board with 4 columns)
 boardsRouter.get('/', async (c) => {
   const db = drizzle(c.env.DB, { schema });
   const projectId = c.req.query('projectId');
@@ -32,26 +39,68 @@ boardsRouter.get('/', async (c) => {
   const isMember = await verifyProjectMember(db, projectId, user.id);
   if (!isMember) return c.json({ error: "Forbidden" }, 403);
 
-  const allBoards = await db.select().from(schema.boards).where(eq(schema.boards.projectId, projectId));
-  const boardIds = allBoards.map(b => b.id);
+  let allBoards = await db.select().from(schema.boards).where(eq(schema.boards.projectId, projectId));
   
-  let allColumns: any[] = [];
-  if (boardIds.length > 0) {
-    allColumns = await db.select().from(schema.columns).orderBy(asc(schema.columns.order));
-    allColumns = allColumns.filter(c => boardIds.includes(c.boardId));
+  // If no board exists for this project, auto-create the canonical Product Board
+  if (allBoards.length === 0) {
+    const canonicalBoardId = crypto.randomUUID();
+    await db.insert(schema.boards).values({
+      id: canonicalBoardId,
+      projectId,
+      name: 'Product Board'
+    });
+    
+    const initialCols = CANONICAL_COLUMNS.map(col => ({
+      id: crypto.randomUUID(),
+      boardId: canonicalBoardId,
+      name: col.name,
+      order: col.order,
+      color: col.color,
+    }));
+    await db.insert(schema.columns).values(initialCols);
+
+    const createdBoard = await db.select().from(schema.boards).where(eq(schema.boards.id, canonicalBoardId)).get();
+    return c.json([{ ...createdBoard, columns: initialCols }]);
   }
+
+  const boardIds = allBoards.map(b => b.id);
+  let allColumns = await db.select().from(schema.columns).orderBy(asc(schema.columns.order));
+  allColumns = allColumns.filter(c => boardIds.includes(c.boardId));
 
   const result = [];
   for (const b of allBoards) {
     let boardCols = allColumns.filter(c => c.boardId === b.id).sort((x, y) => x.order - y.order);
     if (boardCols.length === 0) {
-      const defaultCols = [
-        { id: crypto.randomUUID(), boardId: b.id, name: 'To Do', order: 0, color: 'text-foreground bg-surface border-border' },
-        { id: crypto.randomUUID(), boardId: b.id, name: 'In Progress', order: 1, color: 'text-primary bg-primary/10 border-primary/20' },
-        { id: crypto.randomUUID(), boardId: b.id, name: 'Done', order: 2, color: 'text-primary bg-primary/10 border-primary/20' }
-      ];
+      const defaultCols = CANONICAL_COLUMNS.map(col => ({
+        id: crypto.randomUUID(),
+        boardId: b.id,
+        name: col.name,
+        order: col.order,
+        color: col.color,
+      }));
       await db.insert(schema.columns).values(defaultCols);
       boardCols = defaultCols;
+    } else {
+      // Normalize any older "To Do" column to "Backlog"
+      const todoCol = boardCols.find(col => col.name === 'To Do');
+      if (todoCol) {
+        await db.update(schema.columns).set({ name: 'Backlog' }).where(eq(schema.columns.id, todoCol.id));
+        todoCol.name = 'Backlog';
+      }
+      // Ensure In Review column exists
+      const hasReview = boardCols.some(col => col.name === 'In Review');
+      if (!hasReview) {
+        const reviewCol = {
+          id: crypto.randomUUID(),
+          boardId: b.id,
+          name: 'In Review',
+          order: 2,
+          color: 'text-purple-600 bg-purple-500/10 border-purple-500/20'
+        };
+        await db.insert(schema.columns).values(reviewCol);
+        boardCols.push(reviewCol);
+        boardCols.sort((x, y) => x.order - y.order);
+      }
     }
     result.push({
       ...b,
@@ -62,65 +111,47 @@ boardsRouter.get('/', async (c) => {
   return c.json(result);
 });
 
-// Create a new board
+// Create a board (or return existing canonical board)
 boardsRouter.post('/', async (c) => {
   const db = drizzle(c.env.DB, { schema });
   const { projectId, name } = await c.req.json();
-  if (!projectId || !name) return c.json({ error: 'projectId and name are required' }, 400);
+  if (!projectId) return c.json({ error: 'projectId is required' }, 400);
 
   const user = c.get("user") as { id: string };
   const isMember = await verifyProjectMember(db, projectId, user.id);
   if (!isMember) return c.json({ error: "Forbidden" }, 403);
 
+  // Return existing canonical board if already created
+  const existingBoard = await db.select().from(schema.boards).where(eq(schema.boards.projectId, projectId)).limit(1).get();
+  if (existingBoard) {
+    const existingCols = await db.select().from(schema.columns).where(eq(schema.columns.boardId, existingBoard.id)).orderBy(asc(schema.columns.order));
+    return c.json({ ...existingBoard, columns: existingCols }, 200);
+  }
+
   const boardId = crypto.randomUUID();
   await db.insert(schema.boards).values({
     id: boardId,
     projectId,
-    name
+    name: name || 'Product Board'
   });
 
-  // Create default columns
-  await db.insert(schema.columns).values([
-    { id: crypto.randomUUID(), boardId, name: 'To Do', order: 0, color: 'text-foreground bg-surface border-border' },
-    { id: crypto.randomUUID(), boardId, name: 'In Progress', order: 1, color: 'text-primary bg-primary/10 border-primary/20' },
-    { id: crypto.randomUUID(), boardId, name: 'Done', order: 2, color: 'text-primary bg-primary/10 border-primary/20' }
-  ]);
+  // Create default 4 canonical columns
+  const initialCols = CANONICAL_COLUMNS.map(col => ({
+    id: crypto.randomUUID(),
+    boardId,
+    name: col.name,
+    order: col.order,
+    color: col.color,
+  }));
+  await db.insert(schema.columns).values(initialCols);
 
   const newBoard = await db.select().from(schema.boards).where(eq(schema.boards.id, boardId)).get();
-  const newCols = await db.select().from(schema.columns).where(eq(schema.columns.boardId, boardId)).orderBy(asc(schema.columns.order));
-
-  return c.json({ ...newBoard, columns: newCols }, 201);
+  return c.json({ ...newBoard, columns: initialCols }, 201);
 });
 
-// Create a new column
+// Create a new column (Deprecated: canonical 4 columns are standard)
 boardsRouter.post('/:boardId/columns', async (c) => {
-  const db = drizzle(c.env.DB, { schema });
-  const boardId = c.req.param('boardId');
-  const { name, color } = await c.req.json();
-
-  if (!name) return c.json({ error: 'name is required' }, 400);
-
-  const board = await db.select().from(schema.boards).where(eq(schema.boards.id, boardId)).get();
-  if (!board) return c.json({ error: "Board not found" }, 404);
-
-  const user = c.get("user") as { id: string };
-  const isMember = await verifyProjectMember(db, board.projectId, user.id);
-  if (!isMember) return c.json({ error: "Forbidden" }, 403);
-
-  const existingCols = await db.select().from(schema.columns).where(eq(schema.columns.boardId, boardId));
-  const newOrder = existingCols.length > 0 ? Math.max(...existingCols.map(col => col.order)) + 1 : 0;
-
-  const columnId = crypto.randomUUID();
-  await db.insert(schema.columns).values({
-    id: columnId,
-    boardId,
-    name,
-    order: newOrder,
-    color: color || 'text-foreground bg-surface border-border'
-  });
-
-  const newColumn = await db.select().from(schema.columns).where(eq(schema.columns.id, columnId)).get();
-  return c.json(newColumn, 201);
+  return c.json({ error: "Adding custom columns is deprecated. Use the canonical 4-stage workflow (Backlog, In Progress, In Review, Done)." }, 400);
 });
 
 // Update a column
@@ -177,46 +208,17 @@ boardsRouter.post('/:boardId/columns/reorder', async (c) => {
   return c.json({ success: true });
 });
 
-// Delete a column
+// Delete a column (Blocked: canonical columns are permanent)
 boardsRouter.delete('/columns/:columnId', async (c) => {
-  const db = drizzle(c.env.DB, { schema });
-  const columnId = c.req.param('columnId');
-
-  const column = await db.select().from(schema.columns).where(eq(schema.columns.id, columnId)).get();
-  if (!column) return c.json({ error: "Column not found" }, 404);
-
-  const board = await db.select().from(schema.boards).where(eq(schema.boards.id, column.boardId)).get();
-  if (!board) return c.json({ error: "Board not found" }, 404);
-
-  const user = c.get("user") as { id: string };
-  const isMember = await verifyProjectMember(db, board.projectId, user.id);
-  if (!isMember) return c.json({ error: "Forbidden" }, 403);
-
-  await db.delete(schema.columns).where(eq(schema.columns.id, columnId));
-  return c.json({ success: true });
+  return c.json({ error: "Standard workflow columns cannot be deleted." }, 403);
 });
 
-// Delete a board
+// Delete a board (Blocked: canonical board is permanent)
 boardsRouter.delete('/:boardId', async (c) => {
-  const db = drizzle(c.env.DB, { schema });
-  const boardId = c.req.param('boardId');
-
-  const board = await db.select().from(schema.boards).where(eq(schema.boards.id, boardId)).get();
-  if (!board) return c.json({ error: "Board not found" }, 404);
-
-  const user = c.get("user") as { id: string };
-  const isMember = await verifyProjectMember(db, board.projectId, user.id);
-  if (!isMember) return c.json({ error: "Forbidden" }, 403);
-
-  // Thanks to { onDelete: 'cascade' } in schema, this will also delete columns and tasks for this board if properly configured
-  // Note: tasks reference columns and sprints, not board directly, but columns are cascading!
-  // Wait, tasks reference projectId and columnId. If column is deleted, task columnId is set to null (schema: { onDelete: 'set null' }).
-  // If we delete a board, its columns are deleted, and its tasks become orphaned in the project backlog. This is standard behavior.
-  await db.delete(schema.boards).where(eq(schema.boards.id, boardId));
-  return c.json({ success: true });
+  return c.json({ error: "The canonical Product Board is permanent and cannot be deleted." }, 403);
 });
 
-// Move a task to a column and reorder
+// Move a task to a column and sync lifecycle status
 boardsRouter.patch('/tasks/:taskId/move', async (c) => {
   const db = drizzle(c.env.DB, { schema });
   const taskId = c.req.param('taskId');
@@ -233,12 +235,29 @@ boardsRouter.patch('/tasks/:taskId/move', async (c) => {
     .get();
 
   if (task) {
-    const status = (columnId && (!task.status || task.status === 'triage')) ? 'in_progress' : task.status;
+    let nextStatus = task.status;
+    if (columnId) {
+      const col = await db.select().from(schema.columns).where(eq(schema.columns.id, columnId)).get();
+      if (col) {
+        const colName = col.name.toLowerCase();
+        if (colName.includes('done') || colName.includes('released')) {
+          nextStatus = 'Released';
+        } else if (colName.includes('review')) {
+          nextStatus = 'In Review';
+        } else if (colName.includes('progress')) {
+          nextStatus = 'In Progress';
+        } else if (colName.includes('backlog') || colName.includes('to do') || colName.includes('planned')) {
+          nextStatus = 'Planned';
+        }
+      }
+    }
+
     await db.update(schema.tasks)
       .set({
         columnId: columnId || null,
         order: typeof order === 'number' ? order : 0,
-        status,
+        status: nextStatus,
+        updatedAt: new Date(),
       })
       .where(and(eq(schema.tasks.id, taskId), eq(schema.tasks.projectId, projectId)));
   }

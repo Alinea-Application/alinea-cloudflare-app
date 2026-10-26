@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useMemo, useCallback } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useProjectStore } from '../store/projectStore';
 import { authClient } from '../lib/auth-client';
@@ -31,10 +31,8 @@ import {
   GripVertical,
   GripHorizontal,
   KanbanSquare,
-  MoreHorizontal,
   MoreVertical,
   Trash2,
-  Settings,
   Check,
   CheckSquare,
   ExternalLink,
@@ -74,10 +72,10 @@ interface CriteriaItem {
 }
 
 export const STANDARD_DOD_PRESET = [
-  '- [ ] Implementation satisfies all specified user stories',
+  '- [ ] Implementation satisfies all specified acceptance criteria',
   '- [ ] Unit, integration, and regression tests pass cleanly',
-  '- [ ] Accessible Cyber Slate WCAG 2.2 AAA contrast and keyboard navigation verified',
-  '- [ ] Edge sync and D1 persistence validated across sessions',
+  '- [ ] Accessible contrast and keyboard navigation verified',
+  '- [ ] Data persistence and real-time synchronization validated',
 ].join('\n');
 
 function parseCriteria(criteriaText?: string): CriteriaItem[] {
@@ -125,9 +123,9 @@ interface ParsedStory {
 function parseUserStory(storyText?: string, titleFallback?: string): ParsedStory {
   if (!storyText || !storyText.trim()) {
     return {
-      asA: 'Developer / Builder (Tiago)',
-      iWant: `implement ${titleFallback || 'this capability'} with end-to-end traceability`,
-      soThat: 'requirements and acceptance criteria are fully satisfied without regressions.',
+      asA: 'Product User',
+      iWant: `utilize ${titleFallback || 'this capability'} seamlessly`,
+      soThat: 'requirements and expectations are fully met.',
       isStructured: true,
     };
   }
@@ -211,8 +209,6 @@ export default function Board() {
   
   // Dialogs
   const [isAddTaskOpen, setIsAddTaskOpen] = useState(false);
-  const [isAddBoardOpen, setIsAddBoardOpen] = useState(false);
-  const [isAddColumnOpen, setIsAddColumnOpen] = useState(false);
 
   // Task Detail & Traceability Dialog State
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -226,13 +222,7 @@ export default function Board() {
   // Inline Quick Add Task State
   const [inlineAddingColumn, setInlineAddingColumn] = useState<string | null>(null);
   const [inlineTaskTitle, setInlineTaskTitle] = useState('');
-  
-  // Inline Quick Add Column State
-  const [isInlineAddingColumn, setIsInlineAddingColumn] = useState(false);
-  const [inlineColumnName, setInlineColumnName] = useState('');
   const [addToColumn, setAddToColumn] = useState('');
-  const [newBoardName, setNewBoardName] = useState('');
-  const [newColumnName, setNewColumnName] = useState('');
 
   // Column Renaming State
   const [editingColumnId, setEditingColumnId] = useState<string | null>(null);
@@ -246,7 +236,7 @@ export default function Board() {
     selectedBoardRef.current = selectedBoard;
   }, [selectedBoard]);
 
-  const { data: boards = [], isLoading } = useQuery({
+  const { isLoading } = useQuery({
     queryKey: ['boards', projectId],
     queryFn: async () => {
       const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards?projectId=${projectId}`, {
@@ -479,9 +469,26 @@ export default function Board() {
       
       const task = taskArray[taskIndex];
 
+      // Calculate lifecycle status based on target column
+      const targetCol = selectedBoard?.columns.find(c => c.id === destination.droppableId);
+      let newStatus = task.status;
+      if (targetCol) {
+        const colName = targetCol.name.toLowerCase();
+        if (colName.includes('done') || colName.includes('released')) {
+          newStatus = 'Released';
+        } else if (colName.includes('review')) {
+          newStatus = 'In Review';
+        } else if (colName.includes('progress')) {
+          newStatus = 'In Progress';
+        } else if (colName.includes('backlog') || colName.includes('to do') || colName.includes('planned')) {
+          newStatus = 'Planned';
+        }
+      }
+
+      const updatedTask = { ...task, columnId: destination.droppableId, status: newStatus };
+
       doc.transact(() => {
         yTasks.delete(taskIndex, 1);
-        const updatedTask = { ...task, columnId: destination.droppableId };
         const destTasks = taskArray.filter((_t, i) => _t.columnId === destination.droppableId && i !== taskIndex);
         const insertIndex = taskArray.filter((_t, i) => i !== taskIndex).findIndex(
           (t) => t.columnId === destination.droppableId && destTasks.indexOf(t) === destination.index
@@ -504,175 +511,12 @@ export default function Board() {
             order: destination.index,
             projectId: currentProject.id
           })
-        }).catch((err) => console.error("Failed to persist task move to D1:", err));
+        })
+          .then(() => {
+            queryClient.invalidateQueries({ queryKey: ['features', currentProject.id] });
+          })
+          .catch((err) => console.error("Failed to persist task move to D1:", err));
       }
-    }
-  };
-
-  const createBoardMutation = useMutation({
-    mutationFn: async (name: string) => {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ name, projectId })
-      });
-      if (!res.ok) throw new Error("Failed to create board");
-      return res.json() as Promise<BoardType>;
-    },
-    onSuccess: (board) => {
-      queryClient.setQueryData(['boards', projectId], (old: BoardType[] | undefined) => [...(old || []), board]);
-      setSelectedBoard(board);
-      setNewBoardName('');
-      setIsAddBoardOpen(false);
-      toast.success("Board created");
-    },
-    onError: () => {
-      toast.error("Failed to create board");
-    }
-  });
-
-  const handleCreateBoard = () => {
-    if (!newBoardName.trim() || !projectId) return;
-    createBoardMutation.mutate(newBoardName);
-  };
-
-  const deleteBoardMutation = useMutation({
-    mutationFn: async () => {
-      if (!selectedBoard) throw new Error("No board selected");
-      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards/${selectedBoard.id}`, {
-        method: 'DELETE',
-        credentials: 'include'
-      });
-      if (!res.ok) throw new Error("Failed to delete board");
-      return selectedBoard.id;
-    },
-    onSuccess: (deletedId) => {
-      toast.success("Board deleted");
-      const remaining = boards.filter(b => b.id !== deletedId);
-      queryClient.setQueryData(['boards', projectId], remaining);
-      setSelectedBoard(remaining.length > 0 ? remaining[0] : null);
-    },
-    onError: () => {
-      toast.error("Failed to delete board");
-    }
-  });
-
-  const handleDeleteBoard = () => {
-    if (!selectedBoard) return;
-    deleteBoardMutation.mutate();
-  };
-
-  const createColumn = async (name: string) => {
-    const trimmed = name.trim();
-    if (!trimmed || !selectedBoard) return false;
-
-    try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards/${selectedBoard.id}/columns`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ name: trimmed })
-      });
-
-      if (res.ok) {
-        const col: Column = await res.json();
-        
-        // Optimistically update React state
-        setSelectedBoard(prev => {
-          if (!prev) return null;
-          const exists = prev.columns.some(c => c.id === col.id);
-          if (exists) return prev;
-          return { ...prev, columns: [...prev.columns, col].sort((a, b) => a.order - b.order) };
-        });
-
-        // Sync to Yjs
-        if (ydocRef.current) {
-          const doc = ydocRef.current;
-          const yCols = doc.getArray<any>('columns');
-          const colsArray = yCols.toJSON() as any[];
-          
-          doc.transact(() => {
-            if (colsArray.length === 0 && selectedBoard.columns.length > 0) {
-              const fullCols = [...selectedBoard.columns, col].map((c, i) => ({ ...c, order: i }));
-              yCols.insert(0, fullCols);
-            } else {
-              const alreadyExists = colsArray.some(c => c && c.id === col.id);
-              if (!alreadyExists) {
-                yCols.push([col]);
-              }
-            }
-          });
-        }
-        return true;
-      } else {
-        toast.error("Failed to create column");
-      }
-    } catch (e) {
-      console.error(e);
-      toast.error("Failed to create column");
-    }
-    return false;
-  };
-
-  const handleCreateColumn = async () => {
-    const success = await createColumn(newColumnName);
-    if (success) {
-      setNewColumnName('');
-      setIsAddColumnOpen(false);
-    }
-  };
-
-  const handleInlineCreateColumn = async () => {
-    if (!inlineColumnName.trim()) {
-      setIsInlineAddingColumn(false);
-      setInlineColumnName('');
-      return;
-    }
-    const success = await createColumn(inlineColumnName);
-    if (success) {
-      setInlineColumnName('');
-    }
-  };
-
-  const handleDeleteColumn = async (columnId: string) => {
-    if (!selectedBoard) return;
-    try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards/columns/${columnId}`, {
-        method: 'DELETE',
-        credentials: 'include'
-      });
-      if (res.ok) {
-        setSelectedBoard(prev => prev ? {
-          ...prev,
-          columns: prev.columns.filter(c => c.id !== columnId)
-        } : null);
-
-        if (ydocRef.current) {
-          const doc = ydocRef.current;
-          const yCols = doc.getArray<any>('columns');
-          const cols = yCols.toJSON() as any[];
-          const idx = cols.findIndex(c => c && c.id === columnId);
-          const yTasks = doc.getArray<Task>('tasks');
-          const taskArray = yTasks.toJSON() as Task[];
-
-          doc.transact(() => {
-            if (idx !== -1) {
-              yCols.delete(idx, 1);
-            }
-            for (let i = taskArray.length - 1; i >= 0; i--) {
-              if (taskArray[i].columnId === columnId) {
-                yTasks.delete(i, 1);
-              }
-            }
-          });
-        }
-        toast.success("Column deleted");
-      } else {
-        toast.error("Failed to delete column");
-      }
-    } catch {
-      toast.error("Failed to delete column");
     }
   };
 
@@ -1079,55 +923,10 @@ export default function Board() {
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-[24px] font-bold tracking-[-0.02em] text-foreground">Active Sprint</h1>
-            {boards.length > 0 && (
-              <Select 
-                value={selectedBoard?.id || ''} 
-                onValueChange={(val) => setSelectedBoard(boards.find(b => b.id === val) || null)}
-              >
-                <SelectTrigger className="w-[180px] h-8 text-[14px]">
-                  <SelectValue placeholder="Select board" />
-                </SelectTrigger>
-                <SelectContent>
-                  {boards.map(b => (
-                    <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            <Button variant="outline" size="sm" onClick={() => setIsAddBoardOpen(true)} className="h-8 text-xs">
-              <Plus className="w-3 h-3 mr-1" /> New Board
-            </Button>
-            {selectedBoard && (
-              <>
-                <Button variant="outline" size="sm" onClick={() => setIsAddColumnOpen(true)} className="h-8 text-xs">
-                  <Plus className="w-3 h-3 mr-1" /> New Column
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="icon" className="h-8 w-8 text-secondary-foreground hover:text-foreground">
-                      <Settings className="w-4 h-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-48">
-                    <DropdownMenuItem 
-                      className="text-destructive focus:text-destructive cursor-pointer"
-                      onClick={() => {
-                        if (confirm(`Are you sure you want to delete the board "${selectedBoard.name}"? This action cannot be undone.`)) {
-                          handleDeleteBoard();
-                        }
-                      }}
-                    >
-                      <Trash2 className="w-4 h-4 mr-2" />
-                      Delete Board
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
-            )}
+            <h1 className="text-[24px] font-bold tracking-[-0.02em] text-foreground">Product Board</h1>
           </div>
           <p className="text-[14px] text-secondary-foreground mt-1">
-            Real-time collaborative board for <span className="font-semibold text-foreground">{currentProject.name}</span>.
+            Real-time collaborative sprint board for <span className="font-semibold text-foreground">{currentProject.name}</span>.
           </p>
         </div>
         
@@ -1223,25 +1022,10 @@ export default function Board() {
                                 size="icon" 
                                 className="h-7 w-7 text-secondary-foreground hover:text-foreground"
                                 onClick={() => { setAddToColumn(column.id); setIsAddTaskOpen(true); }}
+                                title="Add task to column"
                               >
                                 <Plus className="w-4 h-4" />
                               </Button>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-7 w-7 text-secondary-foreground hover:text-foreground">
-                                    <MoreHorizontal className="w-4 h-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-40">
-                                  <DropdownMenuItem 
-                                    className="text-destructive focus:text-destructive cursor-pointer"
-                                    onClick={() => handleDeleteColumn(column.id)}
-                                  >
-                                    <Trash2 className="w-4 h-4 mr-2" />
-                                    Delete Column
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
                             </div>
                           </div>
                           
@@ -1384,35 +1168,6 @@ export default function Board() {
                   );
                 })}
                 {provided.placeholder}
-                
-                {/* Inline Quick Add Column */}
-                <div className="w-[320px] shrink-0 h-min mr-4">
-                  {isInlineAddingColumn ? (
-                    <div className="bg-surface rounded-xl border border-border p-3 shadow-sm">
-                      <Input
-                        autoFocus
-                        value={inlineColumnName}
-                        onChange={(e) => setInlineColumnName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleInlineCreateColumn();
-                          if (e.key === 'Escape') { setIsInlineAddingColumn(false); setInlineColumnName(''); }
-                        }}
-                        onBlur={() => { if(inlineColumnName) handleInlineCreateColumn(); else setIsInlineAddingColumn(false); }}
-                        placeholder="Column name (press Enter)"
-                        className="h-8 text-[14px] border-none px-1 shadow-none focus-visible:ring-0 bg-transparent font-medium"
-                      />
-                    </div>
-                  ) : (
-                    <Button 
-                      variant="ghost"
-                      onClick={() => setIsInlineAddingColumn(true)}
-                      className="flex items-center justify-start gap-2 text-secondary-foreground hover:text-foreground hover:bg-surface-highest transition-colors w-full p-4 h-auto rounded-xl border border-dashed border-border text-[14px] font-medium"
-                    >
-                      <Plus className="w-4 h-4 shrink-0" />
-                      Add another list
-                    </Button>
-                  )}
-                </div>
               </div>
             )}
           </Droppable>
@@ -1420,9 +1175,8 @@ export default function Board() {
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-border rounded-xl">
           <KanbanSquare className="w-12 h-12 text-secondary-foreground mb-4 opacity-50" />
-          <h2 className="text-lg font-semibold text-foreground">No Boards Found</h2>
-          <p className="text-secondary-foreground text-[14px] mt-1 mb-6">Create a board to start planning your sprint.</p>
-          <Button onClick={() => setIsAddBoardOpen(true)}>Create Board</Button>
+          <h2 className="text-lg font-semibold text-foreground">Loading Product Board...</h2>
+          <p className="text-secondary-foreground text-[14px] mt-1 mb-6">Initializing canonical sprint workflow.</p>
         </div>
       )}
 
@@ -1459,52 +1213,6 @@ export default function Board() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsAddTaskOpen(false)}>Cancel</Button>
             <Button onClick={handleAddTask} disabled={!newTitle.trim()}>Add Task</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isAddBoardOpen} onOpenChange={setIsAddBoardOpen}>
-        <DialogContent className="bg-surface border-border">
-          <DialogHeader>
-            <DialogTitle>Create New Board</DialogTitle>
-            <DialogDescription>
-              A board can represent a sprint, a team, or a specific project phase.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-4 py-2">
-            <Input 
-              value={newBoardName}
-              onChange={(e) => setNewBoardName(e.target.value)}
-              placeholder="e.g. Sprint 24 or Frontend Tasks"
-              autoFocus
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddBoardOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreateBoard} disabled={!newBoardName.trim()}>Create Board</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isAddColumnOpen} onOpenChange={setIsAddColumnOpen}>
-        <DialogContent className="bg-surface border-border">
-          <DialogHeader>
-            <DialogTitle>Add Column</DialogTitle>
-            <DialogDescription>
-              Add a new custom column to your board.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-4 py-2">
-            <Input 
-              value={newColumnName}
-              onChange={(e) => setNewColumnName(e.target.value)}
-              placeholder="e.g. QA Testing or Blocked"
-              autoFocus
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddColumnOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreateColumn} disabled={!newColumnName.trim()}>Add Column</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

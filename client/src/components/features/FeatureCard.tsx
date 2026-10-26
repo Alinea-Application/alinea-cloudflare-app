@@ -53,6 +53,10 @@ const getStatusColor = (status?: string) => {
       return 'bg-amber-50 text-[#78350f] border-amber-200 dark:bg-amber-950/40 dark:text-[#fbbf24] dark:border-amber-500/30';
     case 'Planned':
       return 'bg-indigo-50 text-[#3730a3] border-indigo-200 dark:bg-indigo-950/40 dark:text-[#a5b4fc] dark:border-indigo-500/30';
+    case 'In Progress':
+      return 'bg-blue-50 text-[#1e40af] border-blue-200 dark:bg-blue-950/40 dark:text-[#bfdbfe] dark:border-blue-500/30';
+    case 'In Review':
+      return 'bg-purple-50 text-[#6b21a8] border-purple-200 dark:bg-purple-950/40 dark:text-[#d8b4fe] dark:border-purple-500/30';
     case 'Released':
       return 'bg-emerald-50 text-[#046c4e] border-emerald-200 dark:bg-emerald-950/40 dark:text-[#4edea3] dark:border-emerald-500/30';
     default:

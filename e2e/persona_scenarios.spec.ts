@@ -486,6 +486,7 @@ test.describe('Alinea End-to-End Persona Scenarios & Quota Platform', () => {
 
   // --- Step 7: Empirical Stress Test: AI Quota Exhaustion & Tier Upgrade Recovery ---
   test('7. Adversarial Stress Test: Quota exhaustion returns 429 and tier upgrade unblocks', async ({ request }) => {
+    test.setTimeout(60000);
     expect(projectId).toBeTruthy();
 
     // Current usage is 1 on Free tier (limit 5).

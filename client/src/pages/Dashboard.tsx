@@ -126,7 +126,6 @@ export function Dashboard() {
             <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-primary-container text-primary border border-primary/20">
               Facilitator Velocity Hub
             </span>
-            <span className="text-xs text-muted-foreground">US-27 to US-32</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
             Delivery Analytics & Metrics
@@ -413,7 +412,6 @@ export function Dashboard() {
                 Category Distribution
               </h2>
             </div>
-            <span className="text-xs text-muted-foreground">US-28 Breakdown</span>
           </div>
 
           <p className="text-[13px] text-secondary-foreground mb-5">
@@ -451,7 +449,6 @@ export function Dashboard() {
                   Team Workload & Capacity
                 </h2>
               </div>
-              <span className="text-xs text-muted-foreground">US-31 Allocation</span>
             </div>
 
             <p className="text-[13px] text-secondary-foreground mb-5">

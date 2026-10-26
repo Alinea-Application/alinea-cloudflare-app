@@ -2,7 +2,6 @@ import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { FeatureCard } from '../components/features/FeatureCard';
 import { FeatureRequestModal } from '../components/features/FeatureRequestModal';
-import { authClient } from '../lib/auth-client';
 import { Flame, Activity, Calendar, CheckCircle2, Plus, Search, Filter } from 'lucide-react';
 import { useProjectStore } from '../store/projectStore';
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -42,13 +41,12 @@ export default function Features() {
   const { currentProject } = useProjectStore();
   const projectId = currentProject?.id;
 
-  const [activeTab, setActiveTab] = useState('Trending');
+  const [activeTab, setActiveTab] = useState('Under Review');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const queryClient = useQueryClient();
 
-  const { data: session } = authClient.useSession();
   const apiUrl = import.meta.env.VITE_API_URL || '';
 
   const { data: features = [], isLoading } = useQuery<Feature[]>({
@@ -138,38 +136,92 @@ export default function Features() {
   };
 
   const tabs = [
-    { name: 'Trending', icon: Flame, count: features.filter((f) => f.status === 'Trending').length },
     {
       name: 'Under Review',
       icon: Activity,
-      count: features.filter((f) => f.status === 'Under Review').length,
+      count: features.filter((f) => f.status === 'Under Review' || f.status === 'triage' || f.status === 'Trending').length,
     },
     { name: 'Planned', icon: Calendar, count: features.filter((f) => f.status === 'Planned').length },
     {
+      name: 'In Progress',
+      icon: Flame,
+      count: features.filter((f) => f.status === 'In Progress' || f.status === 'in_progress').length,
+    },
+    {
       name: 'Released',
       icon: CheckCircle2,
-      count: features.filter((f) => f.status === 'Released').length,
+      count: features.filter((f) => f.status === 'Released' || f.status === 'done').length,
     },
   ];
 
-  // Multi-dimensional filtering: Status Tab + Category + Search Input
+  // Multi-dimensional filtering: Status Tab + Category + GitHub-Style Qualifier Search
   const filteredFeatures = useMemo(() => {
-    return features.filter((f) => {
-      const matchesStatus = f.status === activeTab;
-      const matchesCategory =
-        selectedCategory === 'All' || (f.category || 'UI/UX') === selectedCategory;
-      const q = searchQuery.toLowerCase().trim();
-      const matchesSearch =
-        !q ||
-        f.title.toLowerCase().includes(q) ||
-        (f.description && f.description.toLowerCase().includes(q)) ||
-        (f.tags && f.tags.toLowerCase().includes(q));
+    // Parse GitHub-style qualifiers: tags:tag1,tag2 / tag:tag1, status:planned / is:planned, category:ui
+    const qRaw = searchQuery.trim();
+    const tagQualifiers: string[] = [];
+    let statusQualifier: string = '';
+    let categoryQualifier: string = '';
 
-      return matchesStatus && matchesCategory && matchesSearch;
+    const cleanQuery = qRaw
+      .replace(/(?:tags?):([\w,-]+)/gi, (_, val) => {
+        tagQualifiers.push(...val.split(',').map((t: string) => t.trim().toLowerCase()).filter(Boolean));
+        return '';
+      })
+      .replace(/(?:status|is):([\w\s-]+)/gi, (_, val) => {
+        statusQualifier = val.trim().toLowerCase();
+        return '';
+      })
+      .replace(/category:([\w/-]+)/gi, (_, val) => {
+        categoryQualifier = val.trim().toLowerCase();
+        return '';
+      })
+      .trim()
+      .toLowerCase();
+
+    return features.filter((f) => {
+      // 1. Status Filter: Tab or status: qualifier
+      let matchesStatus = true;
+      if (statusQualifier) {
+        matchesStatus = !!f.status && f.status.toLowerCase().includes(statusQualifier.replace(/[-_]/g, ' '));
+      } else if (activeTab === 'Under Review') {
+        matchesStatus = f.status === 'Under Review' || f.status === 'triage' || f.status === 'Trending';
+      } else if (activeTab === 'In Progress') {
+        matchesStatus = f.status === 'In Progress' || f.status === 'in_progress';
+      } else if (activeTab === 'Released') {
+        matchesStatus = f.status === 'Released' || f.status === 'done';
+      } else {
+        matchesStatus = f.status === activeTab;
+      }
+
+      // 2. Category Filter: Select Dropdown or category: qualifier
+      let matchesCategory = true;
+      if (categoryQualifier) {
+        matchesCategory = !!f.category && f.category.toLowerCase().includes(categoryQualifier);
+      } else if (selectedCategory !== 'All') {
+        matchesCategory = (f.category || 'UI/UX') === selectedCategory;
+      }
+
+      // 3. Tag Qualifiers: tags: qualifier
+      let matchesTags = true;
+      if (tagQualifiers.length > 0) {
+        if (!f.tags) {
+          matchesTags = false;
+        } else {
+          const fTags = f.tags.toLowerCase().split(',').map((t) => t.trim());
+          matchesTags = tagQualifiers.some((tq) => fTags.some((ft) => ft.includes(tq)));
+        }
+      }
+
+      // 4. Residual text search
+      const matchesSearch =
+        !cleanQuery ||
+        f.title.toLowerCase().includes(cleanQuery) ||
+        (f.description && f.description.toLowerCase().includes(cleanQuery)) ||
+        (f.tags && f.tags.toLowerCase().includes(cleanQuery));
+
+      return matchesStatus && matchesCategory && matchesTags && matchesSearch;
     });
   }, [features, activeTab, selectedCategory, searchQuery]);
-
-  const userRole = (session?.user as any)?.role || 'customer';
 
   return (
     <div className="flex flex-col gap-6 w-full h-full">
@@ -230,7 +282,7 @@ export default function Features() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               type="text"
-              placeholder="Search feature title, description, or tags..."
+              placeholder="Search features, or filter by tags:ui status:planned category:security..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9 bg-surface-canvas text-[13px] h-9 w-full"
@@ -255,13 +307,10 @@ export default function Features() {
           </div>
         </div>
 
-        {/* Counter & Quota / Multiplier Info */}
+        {/* Counter Info */}
         <div className="flex flex-wrap items-center justify-between pt-2 border-t border-border/50 text-[12px] gap-2">
           <p className="text-secondary-foreground uppercase tracking-wider font-semibold">
             Showing {filteredFeatures.length} of {features.length} Community Requests
-          </p>
-          <p className="text-primary bg-primary-container px-3 py-1 rounded-full font-medium">
-            Active Tier Multiplier: {userRole === 'enterprise' ? '5x (Enterprise)' : '1x (Standard)'}
           </p>
         </div>
       </div>

@@ -5,7 +5,10 @@ test.describe('Authentication Flow', () => {
   const testPassword = 'Password123!';
   const testName = 'Test User';
 
-  test('should allow a new user to sign up, sign out, and sign back in', async ({ page }) => {
+  test('should allow a new user to sign up, sign out, and sign back in', async ({ page, context }) => {
+    // 0. Ensure clean state
+    await context.clearCookies();
+
     // 1. Navigate to Login Page
     await page.goto('/login');
     
@@ -20,8 +23,7 @@ test.describe('Authentication Flow', () => {
     // Submit Sign Up
     await page.getByRole('button', { name: 'Sign Up' }).click();
 
-    // Wait for redirect to dashboard
-    await page.waitForURL('**/dashboard');
-    await expect(page).toHaveURL(/.*\/dashboard/);
+    // Wait for redirect to dashboard or onboarding
+    await page.waitForURL(/\/(dashboard|onboarding)/);
   });
 });

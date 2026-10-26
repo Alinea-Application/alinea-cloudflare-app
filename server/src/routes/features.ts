@@ -72,8 +72,28 @@ featuresRouter.get("/search", async (c) => {
     return c.json([]);
   }
 
+  // Parse GitHub-style qualifiers: tags:tag1,tag2 / tag:tag1, status:planned / is:planned, category:ui
+  const tagQualifiers: string[] = [];
+  let statusQualifier: string = "";
+  let categoryQualifier: string = "";
+
+  const cleanQuery = queryTrimmed
+    .replace(/(?:tags?):([\w,-]+)/gi, (_, val) => {
+      tagQualifiers.push(...val.split(",").map((t: string) => t.trim().toLowerCase()).filter(Boolean));
+      return "";
+    })
+    .replace(/(?:status|is):([\w\s-]+)/gi, (_, val) => {
+      statusQualifier = val.trim().toLowerCase();
+      return "";
+    })
+    .replace(/category:([\w/-]+)/gi, (_, val) => {
+      categoryQualifier = val.trim().toLowerCase();
+      return "";
+    })
+    .trim();
+
   // 1. Fetch active feature requests scoped by projectId
-  const candidateFeatures = await db
+  let candidateFeatures = await db
     .select({
       id: schema.tasks.id,
       title: schema.tasks.title,
@@ -82,6 +102,7 @@ featuresRouter.get("/search", async (c) => {
       status: schema.tasks.status,
       category: schema.tasks.category,
       priority: schema.tasks.priority,
+      tags: schema.tasks.tags,
     })
     .from(schema.tasks)
     .where(
@@ -91,15 +112,40 @@ featuresRouter.get("/search", async (c) => {
       )
     )
     .orderBy(desc(schema.tasks.votes))
-    .limit(50);
+    .limit(100);
+
+  // Apply parsed qualifiers
+  if (statusQualifier) {
+    const sq = statusQualifier.replace(/[-_]/g, " ");
+    candidateFeatures = candidateFeatures.filter(
+      (f) => f.status && f.status.toLowerCase().includes(sq)
+    );
+  }
+  if (categoryQualifier) {
+    candidateFeatures = candidateFeatures.filter(
+      (f) => f.category && f.category.toLowerCase().includes(categoryQualifier)
+    );
+  }
+  if (tagQualifiers.length > 0) {
+    candidateFeatures = candidateFeatures.filter((f) => {
+      if (!f.tags) return false;
+      const fTags = f.tags.toLowerCase().split(",").map((t) => t.trim());
+      return tagQualifiers.some((tq) => fTags.some((ft) => ft.includes(tq)));
+    });
+  }
 
   if (candidateFeatures.length === 0) {
     return c.json([]);
   }
 
+  // If user only provided qualifiers and no residual text query, return filtered results
+  if (cleanQuery.length < 2) {
+    return c.json(candidateFeatures.slice(0, 20));
+  }
+
   // 2. Tokenize search words for lexical keyword matching
   const stopWords = new Set(["the", "and", "for", "with", "that", "this", "from", "you", "are"]);
-  const tokens = queryTrimmed
+  const tokens = cleanQuery
     .toLowerCase()
     .split(/[\s,._-]+/)
     .filter((t) => t.length >= 2 && !stopWords.has(t));
@@ -114,7 +160,7 @@ featuresRouter.get("/search", async (c) => {
       }));
 
       const rerankRes = await aiEnv.run("@cf/baai/bge-reranker-base", {
-        query: queryTrimmed,
+        query: cleanQuery,
         contexts,
       });
 
@@ -137,7 +183,7 @@ featuresRouter.get("/search", async (c) => {
       console.warn("[/api/features/search] bge-reranker-base failed, falling back to calibrated embeddings:", rerankErr);
       try {
         const texts = [
-          queryTrimmed,
+          cleanQuery,
           ...candidateFeatures.map((f) => `${f.title}. ${f.description || ""}`.trim())
         ];
         const embeddingRes = await aiEnv.run("@cf/baai/bge-small-en-v1.5", {
@@ -149,7 +195,6 @@ featuresRouter.get("/search", async (c) => {
           aiScores = new Map();
           candidateFeatures.forEach((f, idx) => {
             const rawSim = cosineSimilarity(queryVector, vectors[idx + 1]);
-            // Calibrate noise floor: subtract baseline noise (~0.58) and scale
             const calibrated = Math.max(0, (rawSim - 0.58) / 0.42);
             aiScores!.set(f.id, calibrated);
           });
@@ -339,7 +384,7 @@ featuresRouter.post("/", async (c) => {
     title,
     description: description || "",
     taskType: "feature",
-    status: "Trending", // Default status matching UI tabs
+    status: "Under Review", // Default status matching UI tabs
     category: category || "UI/UX",
     priority: "Medium",
     impact: 3,
@@ -461,19 +506,43 @@ featuresRouter.post("/:id/generate-story", async (c) => {
     );
   }
 
-  // 3. Generate User Story & Acceptance Criteria
+  // 3. Query recently completed features for project domain context (up to 5)
+  const completedFeatures = await db
+    .select({
+      title: schema.tasks.title,
+      category: schema.tasks.category,
+    })
+    .from(schema.tasks)
+    .where(
+      and(
+        eq(schema.tasks.projectId, projectId),
+        or(eq(schema.tasks.status, "Released"), eq(schema.tasks.status, "done"))
+      )
+    )
+    .limit(5);
+
+  const contextSnippet =
+    completedFeatures.length > 0
+      ? `Recently delivered project features for reference:\n${completedFeatures.map((f) => `- [${f.category || "Feature"}] ${f.title}`).join("\n")}\n\n`
+      : "";
+
   let generatedStory = "";
   let generatedCriteria = "";
-
-  // Attempt Cloudflare Workers AI if binding available
   let aiSucceeded = false;
-  if ((c.env as any).AI && typeof (c.env as any).AI.run === "function") {
+
+  // Attempt Cloudflare Workers AI with Llama 3.1 8B Instruct
+  const aiEnv = (c.env as any).AI;
+  if (aiEnv && typeof aiEnv.run === "function") {
     try {
-      const prompt = `You are Sofia, an expert technical Product Manager.
-Generate a structured agile User Story and Acceptance Criteria for the following feature request:
+      const prompt = `You are an expert technical Product Manager.
+${contextSnippet}Generate a structured agile User Story and Acceptance Criteria for the following feature request:
 Title: ${task.title}
 Description: ${task.description || "N/A"}
 Category: ${task.category || "UI/UX"}
+
+Guidelines:
+- Write a clear, realistic User Story and 4-5 testable Acceptance Criteria.
+- Do NOT mention or invent internal technical frameworks, database names (like D1, SQLite), Cloudflare services, or compliance acronyms (like WCAG 2.2 AAA, Cyber Slate) unless explicitly requested in the title/description. Focus purely on user capabilities and functional acceptance behavior.
 
 Format your response exactly as:
 USER STORY:
@@ -485,71 +554,48 @@ ACCEPTANCE CRITERIA:
 - [ ] Criterion 3
 - [ ] Criterion 4`;
 
-      const aiRes: any = await (c.env as any).AI.run("@cf/meta/llama-3-8b-instruct", {
-        messages: [
-          { role: "system", content: "You are Sofia, a technical Product Manager writing crisp agile stories." },
-          { role: "user", content: prompt },
-        ],
-      });
+      let aiRes: any = null;
+      try {
+        aiRes = await aiEnv.run("@cf/meta/llama-3.1-8b-instruct-fp8", {
+          messages: [
+            { role: "system", content: "You are a technical Product Manager writing crisp agile stories. Never include internal technical buzzwords." },
+            { role: "user", content: prompt },
+          ],
+        });
+      } catch (fp8Err) {
+        console.warn("[/api/features/generate-story] llama-3.1-8b-instruct-fp8 failed, trying llama-3.2-3b-instruct:", fp8Err);
+        aiRes = await aiEnv.run("@cf/meta/llama-3.2-3b-instruct", {
+          messages: [
+            { role: "system", content: "You are a technical Product Manager writing crisp agile stories. Never include internal technical buzzwords." },
+            { role: "user", content: prompt },
+          ],
+        });
+      }
 
       const responseText = aiRes?.response || "";
       if (responseText.includes("USER STORY:") && responseText.includes("ACCEPTANCE CRITERIA:")) {
         const parts = responseText.split("ACCEPTANCE CRITERIA:");
         generatedStory = parts[0].replace("USER STORY:", "").trim();
         generatedCriteria = parts[1].trim();
-        aiSucceeded = true;
+        if (generatedStory.length > 0 && generatedCriteria.length > 0) {
+          aiSucceeded = true;
+        }
       }
-    } catch {
+    } catch (aiErr) {
+      console.warn("[/api/features/generate-story] Workers AI failed:", aiErr);
       aiSucceeded = false;
     }
   }
 
-  // Intelligent Structured Rule Engine fallback if Workers AI is absent or failed
+  // If AI generation is unavailable or failed, do NOT generate fake placeholder text.
+  // Return a clear 503 error per user requirement so the UI can notify the user.
   if (!aiSucceeded || !generatedStory || !generatedCriteria) {
-    const category = task.category || "UI/UX";
-    let persona = "user";
-    let benefit = "I can accomplish my goals efficiently and intuitively";
-
-    switch (category) {
-      case "UI/UX":
-        persona = "visual and accessibility-conscious user";
-        benefit = "I experience a clean, modern, and WCAG 2.2 AAA compliant interface";
-        break;
-      case "Integration":
-        persona = "systems engineer / workflow developer";
-        benefit = "external tools can exchange real-time webhooks and payloads without manual intervention";
-        break;
-      case "Reporting":
-        persona = "product manager and data analyst";
-        benefit = "I have immediate visibility into core velocity metrics and delivery progress";
-        break;
-      case "Security":
-        persona = "security administrator";
-        benefit = "project data and role-based permissions remain strictly governed and audit-compliant";
-        break;
-      case "Performance":
-        persona = "power user with high concurrency needs";
-        benefit = "actions respond with sub-second latency and zero UI blocking";
-        break;
-      case "Mobile":
-        persona = "mobile field user";
-        benefit = "I can triage and monitor tickets seamlessly on handheld viewports";
-        break;
-      default:
-        persona = "end-user";
-        benefit = "my team achieves smooth workflow execution";
-    }
-
-    const featureGoal = task.title.replace(/^(as a|i want|feature:)\s*/i, "").trim();
-
-    generatedStory = `As a ${persona},\nI want ${featureGoal}\nSo that ${benefit}.`;
-
-    generatedCriteria = [
-      `- [ ] The user can configure and utilize "${featureGoal}" from the primary workspace view`,
-      `- [ ] Given valid inputs, changes persist reliably to D1 and synchronize across active sessions`,
-      `- [ ] Given invalid inputs or network failure, an informative AAA-compliant error toast is displayed`,
-      `- [ ] Fully verified for keyboard accessibility and responsive Cyber Slate dark/light contrast`,
-    ].join("\n");
+    return c.json(
+      {
+        error: "AI specification service is currently unavailable. Please enter story details manually or try again later.",
+      },
+      503
+    );
   }
 
   // 4. Increment workspaceAiUsage for today (upsert deterministic ID)
