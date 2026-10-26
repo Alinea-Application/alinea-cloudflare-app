@@ -104,29 +104,59 @@ featuresRouter.get("/search", async (c) => {
     .split(/[\s,._-]+/)
     .filter((t) => t.length >= 2 && !stopWords.has(t));
 
-  // 3. Attempt Cloudflare Workers AI Embedding Semantic Search
-  let aiResults: Array<{ feature: typeof candidateFeatures[0]; similarity: number }> | null = null;
+  // 3. Attempt Cloudflare Workers AI Cross-Encoder Reranker (@cf/baai/bge-reranker-base)
+  let aiScores: Map<string, number> | null = null;
   const aiEnv = (c.env as any).AI;
   if (aiEnv && typeof aiEnv.run === "function") {
     try {
-      const texts = [
-        queryTrimmed,
-        ...candidateFeatures.map((f) => `${f.title}. ${f.description || ""}`)
-      ];
-      const embeddingRes = await aiEnv.run("@cf/baai/bge-small-en-v1.5", {
-        text: texts,
+      const contexts = candidateFeatures.map((f) => ({
+        text: `${f.title}. ${f.description || ""}`.trim(),
+      }));
+
+      const rerankRes = await aiEnv.run("@cf/baai/bge-reranker-base", {
+        query: queryTrimmed,
+        contexts,
       });
 
-      const vectors: number[][] = (embeddingRes as any)?.data || (embeddingRes as any)?.result?.data;
-      if (Array.isArray(vectors) && vectors.length === texts.length) {
-        const queryVector = vectors[0];
-        aiResults = candidateFeatures.map((f, idx) => ({
-          feature: f,
-          similarity: cosineSimilarity(queryVector, vectors[idx + 1]),
-        }));
+      // Handle standard Cloudflare Workers AI response shapes:
+      const items: Array<{ id: number; score: number }> =
+        (rerankRes as any)?.response ||
+        (rerankRes as any)?.result?.response ||
+        (Array.isArray(rerankRes) ? rerankRes : []);
+
+      if (Array.isArray(items) && items.length > 0) {
+        aiScores = new Map();
+        for (const item of items) {
+          const feature = candidateFeatures[item.id];
+          if (feature) {
+            aiScores.set(feature.id, item.score);
+          }
+        }
       }
-    } catch (aiErr) {
-      console.warn("[/api/features/search] Cloudflare Workers AI embedding error:", aiErr);
+    } catch (rerankErr) {
+      console.warn("[/api/features/search] bge-reranker-base failed, falling back to calibrated embeddings:", rerankErr);
+      try {
+        const texts = [
+          queryTrimmed,
+          ...candidateFeatures.map((f) => `${f.title}. ${f.description || ""}`.trim())
+        ];
+        const embeddingRes = await aiEnv.run("@cf/baai/bge-small-en-v1.5", {
+          text: texts,
+        });
+        const vectors: number[][] = (embeddingRes as any)?.data || (embeddingRes as any)?.result?.data;
+        if (Array.isArray(vectors) && vectors.length === texts.length) {
+          const queryVector = vectors[0];
+          aiScores = new Map();
+          candidateFeatures.forEach((f, idx) => {
+            const rawSim = cosineSimilarity(queryVector, vectors[idx + 1]);
+            // Calibrate noise floor: subtract baseline noise (~0.58) and scale
+            const calibrated = Math.max(0, (rawSim - 0.58) / 0.42);
+            aiScores!.set(f.id, calibrated);
+          });
+        }
+      } catch (embErr) {
+        console.warn("[/api/features/search] embedding fallback failed:", embErr);
+      }
     }
   }
 
@@ -144,27 +174,32 @@ featuresRouter.get("/search", async (c) => {
       }
     }
 
-    const aiSim = aiResults ? (aiResults.find((r) => r.feature.id === f.id)?.similarity ?? 0) : 0;
-    const totalScore = aiResults ? (aiSim * 0.7 + Math.min(keywordScore, 1) * 0.3) : keywordScore;
+    const aiScore = aiScores ? (aiScores.get(f.id) ?? 0) : 0;
+    const compositeScore = aiScores
+      ? (aiScore * 0.7 + Math.min(keywordScore, 1) * 0.3)
+      : keywordScore;
 
     return {
       ...f,
-      score: totalScore,
-      similarity: aiSim,
+      score: compositeScore,
+      aiScore,
+      keywordScore,
     };
   });
 
-  // Filter items with meaningful match
+  // 5. Strict Noise-Rejection Filter
+  // Cross-encoder noise is < 0.04; valid semantic matches are >= 0.20.
+  // Lexical exact tokens qualify if keywordScore >= 0.35.
   const filtered = scored.filter((item) => {
-    if (aiResults) {
-      return item.similarity >= 0.40 || item.score >= 0.40;
+    if (aiScores) {
+      return item.aiScore >= 0.20 || item.keywordScore >= 0.35;
     }
-    return item.score > 0;
+    return item.keywordScore > 0;
   });
 
   // Sort by composite score descending, taking top 10
   filtered.sort((a, b) => b.score - a.score);
-  const topMatches = filtered.slice(0, 10).map(({ score, similarity, ...rest }) => rest);
+  const topMatches = filtered.slice(0, 10).map(({ score, aiScore, keywordScore, ...rest }) => rest);
 
   return c.json(topMatches);
 });
