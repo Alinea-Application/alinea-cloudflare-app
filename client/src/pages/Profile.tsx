@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Monitor, Sun, Moon } from 'lucide-react';
 import { useProjectStore } from '../store/projectStore';
 import { authClient } from '../lib/auth-client';
 import { Button } from '../components/ui/button';
@@ -147,25 +148,55 @@ export default function Profile() {
           <Button 
             variant="outline"
             onClick={() => handleThemeChange('system')}
-            className={`flex-1 py-3 h-auto flex flex-col items-center gap-2 ${theme === 'system' ? 'border-primary bg-primary-container text-primary' : ''}`}
+            className={`flex-1 py-4 h-auto flex flex-col items-center gap-2.5 rounded-xl border transition-all ${
+              theme === 'system'
+                ? 'border-primary bg-primary-container text-primary shadow-sm font-semibold'
+                : 'border-border text-secondary-foreground hover:bg-surface-highest hover:text-foreground'
+            }`}
           >
-            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-surface-highest to-foreground/20" />
+            <div className={`w-10 h-10 rounded-lg flex items-center justify-center border transition-colors ${
+              theme === 'system'
+                ? 'bg-primary/20 border-primary/40 text-primary'
+                : 'bg-surface-highest border-border text-secondary-foreground'
+            }`}>
+              <Monitor className="w-5 h-5" />
+            </div>
             <span className="font-medium text-[14px]">System</span>
           </Button>
           <Button 
             variant="outline"
             onClick={() => handleThemeChange('light')}
-            className={`flex-1 py-3 h-auto flex flex-col items-center gap-2 ${theme === 'light' ? 'border-primary bg-primary-container text-primary' : ''}`}
+            className={`flex-1 py-4 h-auto flex flex-col items-center gap-2.5 rounded-xl border transition-all ${
+              theme === 'light'
+                ? 'border-primary bg-primary-container text-primary shadow-sm font-semibold'
+                : 'border-border text-secondary-foreground hover:bg-surface-highest hover:text-foreground'
+            }`}
           >
-            <div className="w-8 h-8 rounded-full bg-surface-canvas border border-border" />
+            <div className={`w-10 h-10 rounded-lg flex items-center justify-center border transition-colors ${
+              theme === 'light'
+                ? 'bg-amber-500/20 border-amber-500/40 text-[#854d0e] dark:text-[#fbbf24]'
+                : 'bg-surface-highest border-border text-secondary-foreground'
+            }`}>
+              <Sun className="w-5 h-5" />
+            </div>
             <span className="font-medium text-[14px]">Light</span>
           </Button>
           <Button 
             variant="outline"
             onClick={() => handleThemeChange('dark')}
-            className={`flex-1 py-3 h-auto flex flex-col items-center gap-2 ${theme === 'dark' ? 'border-primary bg-primary-container text-primary' : ''}`}
+            className={`flex-1 py-4 h-auto flex flex-col items-center gap-2.5 rounded-xl border transition-all ${
+              theme === 'dark'
+                ? 'border-primary bg-primary-container text-primary shadow-sm font-semibold'
+                : 'border-border text-secondary-foreground hover:bg-surface-highest hover:text-foreground'
+            }`}
           >
-            <div className="w-8 h-8 rounded-full bg-surface-highest border border-border" />
+            <div className={`w-10 h-10 rounded-lg flex items-center justify-center border transition-colors ${
+              theme === 'dark'
+                ? 'bg-primary/20 border-primary/40 text-primary'
+                : 'bg-surface-highest border-border text-secondary-foreground'
+            }`}>
+              <Moon className="w-5 h-5" />
+            </div>
             <span className="font-medium text-[14px]">Dark</span>
           </Button>
         </div>

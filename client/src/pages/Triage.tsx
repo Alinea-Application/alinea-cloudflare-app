@@ -346,7 +346,7 @@ export default function Triage() {
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-surface-highest text-secondary-foreground flex items-center gap-1">
                     <ThumbsUp className="w-3 h-3" /> {feature.votes} votes
                   </span>
-                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-[#78350f] border border-amber-200 dark:bg-amber-950/40 dark:text-[#fbbf24] dark:border-amber-500/30">
                     Status: {feature.status}
                   </span>
                 </div>
@@ -388,7 +388,7 @@ export default function Triage() {
                 <span
                   className={`text-xs font-semibold px-2 py-0.5 rounded flex items-center gap-1 ${
                     cacheStatus.cached
-                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                      ? 'bg-emerald-50 text-[#046c4e] border border-emerald-200 dark:bg-emerald-950/40 dark:text-[#4edea3] dark:border-emerald-500/30'
                       : 'bg-primary-container text-primary border border-primary/20'
                   }`}
                 >

@@ -16,15 +16,15 @@ interface FeatureCardProps {
 const getCategoryColor = (category?: string) => {
   switch (category) {
     case 'Security':
-      return 'bg-accent-danger/15 text-accent-danger border-accent-danger/30';
+      return 'bg-red-50 text-[#991b1b] border-red-200 dark:bg-red-950/40 dark:text-[#fca5a5] dark:border-red-500/30';
     case 'Performance':
-      return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+      return 'bg-amber-50 text-[#78350f] border-amber-200 dark:bg-amber-950/40 dark:text-[#fbbf24] dark:border-amber-500/30';
     case 'Integration':
-      return 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30';
+      return 'bg-indigo-50 text-[#3730a3] border-indigo-200 dark:bg-indigo-950/40 dark:text-[#a5b4fc] dark:border-indigo-500/30';
     case 'Reporting':
-      return 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30';
+      return 'bg-cyan-50 text-[#0e7490] border-cyan-200 dark:bg-cyan-950/40 dark:text-[#67e8f9] dark:border-cyan-500/30';
     case 'Mobile':
-      return 'bg-purple-500/15 text-purple-400 border-purple-500/30';
+      return 'bg-purple-50 text-[#6b21a8] border-purple-200 dark:bg-purple-950/40 dark:text-[#d8b4fe] dark:border-purple-500/30';
     case 'UI/UX':
     default:
       return 'bg-primary-container text-primary border-primary/20';
@@ -34,14 +34,14 @@ const getCategoryColor = (category?: string) => {
 const getPriorityColor = (priority?: string) => {
   switch (priority) {
     case 'Critical':
-      return 'bg-accent-danger/20 text-accent-danger border-accent-danger/40 font-bold';
+      return 'bg-red-50 text-[#991b1b] border-red-200 dark:bg-red-950/40 dark:text-[#fca5a5] dark:border-red-500/30 font-bold';
     case 'High':
-      return 'bg-amber-500/20 text-amber-400 border-amber-500/40 font-semibold';
+      return 'bg-amber-50 text-[#78350f] border-amber-200 dark:bg-amber-950/40 dark:text-[#fbbf24] dark:border-amber-500/30 font-semibold';
     case 'Medium':
-      return 'bg-surface-highest text-secondary-foreground border-border';
+      return 'bg-primary-container text-primary border-primary/30';
     case 'Low':
     default:
-      return 'bg-surface-canvas text-muted-foreground border-border';
+      return 'bg-surface-highest text-secondary-foreground border-border';
   }
 };
 
@@ -50,11 +50,11 @@ const getStatusColor = (status?: string) => {
     case 'Trending':
       return 'bg-primary-container text-primary border-primary/30';
     case 'Under Review':
-      return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+      return 'bg-amber-50 text-[#78350f] border-amber-200 dark:bg-amber-950/40 dark:text-[#fbbf24] dark:border-amber-500/30';
     case 'Planned':
-      return 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30';
+      return 'bg-indigo-50 text-[#3730a3] border-indigo-200 dark:bg-indigo-950/40 dark:text-[#a5b4fc] dark:border-indigo-500/30';
     case 'Released':
-      return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+      return 'bg-emerald-50 text-[#046c4e] border-emerald-200 dark:bg-emerald-950/40 dark:text-[#4edea3] dark:border-emerald-500/30';
     default:
       return 'bg-surface-highest text-secondary-foreground border-border';
   }

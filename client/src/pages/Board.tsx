@@ -166,11 +166,11 @@ function parseUserStory(storyText?: string, titleFallback?: string): ParsedStory
 function getPriorityBadgeClass(priority?: string): string {
   switch (priority?.toLowerCase()) {
     case 'critical':
-      return 'text-red-400 bg-red-950/40 border-red-500/30';
+      return 'text-[#991b1b] bg-red-50 border-red-200 dark:text-[#fca5a5] dark:bg-red-950/40 dark:border-red-500/30';
     case 'high':
-      return 'text-amber-400 bg-amber-950/40 border-amber-500/30';
+      return 'text-[#78350f] bg-amber-50 border-amber-200 dark:text-[#fbbf24] dark:bg-amber-950/40 dark:border-amber-500/30';
     case 'medium':
-      return 'text-primary bg-primary/10 border-primary/20';
+      return 'text-primary bg-primary-container border-primary/30';
     case 'low':
     default:
       return 'text-secondary-foreground bg-surface-highest border-border';
@@ -1291,7 +1291,7 @@ export default function Board() {
                                                   </span>
                                                 )}
                                                 {enriched.category && (
-                                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border text-[#a5b4fc] bg-[#a5b4fc]/15 border-[#a5b4fc]/30">
+                                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border text-[#3730a3] bg-indigo-50 border-indigo-200 dark:text-[#a5b4fc] dark:bg-indigo-950/40 dark:border-indigo-500/30">
                                                     {enriched.category}
                                                   </span>
                                                 )}
@@ -1578,8 +1578,8 @@ export default function Board() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="Critical" className="text-xs text-red-400 font-semibold">Critical</SelectItem>
-                        <SelectItem value="High" className="text-xs text-amber-400 font-semibold">High</SelectItem>
+                        <SelectItem value="Critical" className="text-xs text-[#991b1b] dark:text-[#fca5a5] font-semibold">Critical</SelectItem>
+                        <SelectItem value="High" className="text-xs text-[#78350f] dark:text-[#fbbf24] font-semibold">High</SelectItem>
                         <SelectItem value="Medium" className="text-xs text-primary font-semibold">Medium</SelectItem>
                         <SelectItem value="Low" className="text-xs text-secondary-foreground font-semibold">Low</SelectItem>
                       </SelectContent>
@@ -1589,14 +1589,14 @@ export default function Board() {
                   {/* Category Selector */}
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-                      <Tag className="w-3.5 h-3.5 text-[#a5b4fc]" />
+                      <Tag className="w-3.5 h-3.5 text-[#3730a3] dark:text-[#a5b4fc]" />
                       Category:
                     </span>
                     <Select
                       value={selectedTask.category || 'UI/UX'}
                       onValueChange={(val) => handleUpdateTaskField('category', val)}
                     >
-                      <SelectTrigger className="h-7 text-xs w-[125px] bg-surface border-border font-semibold text-[#a5b4fc]">
+                      <SelectTrigger className="h-7 text-xs w-[125px] bg-surface border-border font-semibold text-[#3730a3] dark:text-[#a5b4fc]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -1615,7 +1615,7 @@ export default function Board() {
                   {/* Impact Selector */}
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-                      <Flame className="w-3.5 h-3.5 text-amber-400" />
+                      <Flame className="w-3.5 h-3.5 text-[#78350f] dark:text-[#fbbf24]" />
                       Impact:
                     </span>
                     <Select
