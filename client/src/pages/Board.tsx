@@ -28,6 +28,8 @@ import { Textarea } from '../components/ui/textarea';
 import { Skeleton } from '../components/ui/skeleton';
 import {
   Plus,
+  Archive,
+  Sparkles,
   GripVertical,
   GripHorizontal,
   KanbanSquare,
@@ -59,6 +61,8 @@ export interface Task {
   effort?: number;
   userStory?: string;
   acceptanceCriteria?: string;
+  assigneeId?: string | null;
+  assigneeName?: string;
   requesterId?: string;
   requesterName?: string;
   requesterEmail?: string;
@@ -107,6 +111,32 @@ function parseCriteria(criteriaText?: string): CriteriaItem[] {
       completed: false,
     };
   });
+}
+
+function checkDoneGate(task: Task, targetColumnName: string): { allowed: boolean; message?: string } {
+  const isDoneTarget = targetColumnName.toLowerCase().includes('done') || targetColumnName.toLowerCase().includes('released');
+  if (!isDoneTarget) return { allowed: true };
+
+  const criteria = parseCriteria(task.acceptanceCriteria);
+  if (criteria.length === 0) return { allowed: true };
+
+  const incompleteCount = criteria.filter(c => !c.completed).length;
+  if (incompleteCount > 0) {
+    return {
+      allowed: false,
+      message: `Cannot mark as Done: ${incompleteCount} of ${criteria.length} acceptance criteria are incomplete.`,
+    };
+  }
+  return { allowed: true };
+}
+
+function mapColumnToStatus(columnName: string): string {
+  const colName = columnName.toLowerCase();
+  if (colName.includes('done') || colName.includes('released')) return 'Released';
+  if (colName.includes('review')) return 'In Review';
+  if (colName.includes('progress')) return 'In Progress';
+  if (colName.includes('backlog') || colName.includes('to do') || colName.includes('planned')) return 'Planned';
+  return columnName;
 }
 
 function serializeCriteria(items: CriteriaItem[]): string {
@@ -274,6 +304,35 @@ export default function Board() {
     return map;
   }, [dbFeatures]);
 
+  const [hideArchivedDone, setHideArchivedDone] = useState(() => localStorage.getItem('alinea_board_hide_done') === 'true');
+  const [isGeneratingCriteria, setIsGeneratingCriteria] = useState(false);
+
+  const { data: teamData } = useQuery<{ members: Array<{ userId: string; name: string; email: string; image?: string; role: string }> }>({
+    queryKey: ['teamMembers', projectId],
+    queryFn: async () => {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/team/${projectId}`, {
+        credentials: 'include',
+      });
+      if (!res.ok) return { members: [] };
+      return res.json();
+    },
+    enabled: !!projectId,
+  });
+  const teamMembers = teamData?.members || [];
+
+  const { data: workspaceSettings } = useQuery<{ dodPreset?: string }>({
+    queryKey: ['workspaceSettings', projectId],
+    queryFn: async () => {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/settings/workspace?projectId=${projectId}`, {
+        credentials: 'include',
+      });
+      if (!res.ok) return {};
+      return res.json();
+    },
+    enabled: !!projectId,
+  });
+  const effectiveDodPreset = workspaceSettings?.dodPreset?.trim() || STANDARD_DOD_PRESET;
+
   const enrichTask = useCallback((task: Task): Task => {
     const dbItem = dbFeaturesMap.get(task.id);
     return {
@@ -287,6 +346,7 @@ export default function Board() {
       acceptanceCriteria: task.acceptanceCriteria !== undefined ? task.acceptanceCriteria : (dbItem?.acceptanceCriteria || ''),
       requesterName: task.requesterName || dbItem?.requesterName || (dbItem?.requesterId ? `User ${dbItem.requesterId.slice(0, 8)}` : (currentUser?.name || 'Workspace Member')),
       requesterEmail: task.requesterEmail || dbItem?.requesterEmail || currentUser?.email,
+      assigneeId: task.assigneeId !== undefined ? task.assigneeId : (dbItem?.assigneeId || null),
     };
   }, [dbFeaturesMap, currentUser]);
 
@@ -469,21 +529,17 @@ export default function Board() {
       
       const task = taskArray[taskIndex];
 
-      // Calculate lifecycle status based on target column
+      // Calculate lifecycle status based on target column & enforce Done gate
       const targetCol = selectedBoard?.columns.find(c => c.id === destination.droppableId);
-      let newStatus = task.status;
       if (targetCol) {
-        const colName = targetCol.name.toLowerCase();
-        if (colName.includes('done') || colName.includes('released')) {
-          newStatus = 'Released';
-        } else if (colName.includes('review')) {
-          newStatus = 'In Review';
-        } else if (colName.includes('progress')) {
-          newStatus = 'In Progress';
-        } else if (colName.includes('backlog') || colName.includes('to do') || colName.includes('planned')) {
-          newStatus = 'Planned';
+        const fullTask = enrichTask(task);
+        const gate = checkDoneGate(fullTask, targetCol.name);
+        if (!gate.allowed) {
+          toast.error(gate.message);
+          return;
         }
       }
+      const newStatus = targetCol ? mapColumnToStatus(targetCol.name) : task.status;
 
       const updatedTask = { ...task, columnId: destination.droppableId, status: newStatus };
 
@@ -764,6 +820,32 @@ export default function Board() {
     }
   };
 
+  const handleGenerateAiCriteria = async () => {
+    if (!selectedTask || !projectId) return;
+    setIsGeneratingCriteria(true);
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/features/${selectedTask.id}/generate-story`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ projectId, force: true }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to generate acceptance criteria');
+      }
+      const data = await res.json() as { acceptanceCriteria?: string };
+      if (data.acceptanceCriteria) {
+        await handleApplyPreset(data.acceptanceCriteria);
+        toast.success('AI Acceptance Criteria generated!');
+      }
+    } catch (e: any) {
+      toast.error(e.message || 'AI generation failed');
+    } finally {
+      setIsGeneratingCriteria(false);
+    }
+  };
+
   const handleUpdateTaskField = async (field: keyof Task, value: any) => {
     if (!selectedTask) return;
     const updatedTask: Task = {
@@ -808,7 +890,14 @@ export default function Board() {
   const handleUpdateTaskStatus = async (newColumnId: string) => {
     if (!selectedTask || !selectedBoard) return;
     const targetCol = selectedBoard.columns.find(c => c.id === newColumnId);
-    const status = targetCol ? targetCol.name.toLowerCase().replace(/\s+/g, '_') : selectedTask.status;
+    if (targetCol) {
+      const gate = checkDoneGate(selectedTask, targetCol.name);
+      if (!gate.allowed) {
+        toast.error(gate.message);
+        return;
+      }
+    }
+    const status = targetCol ? mapColumnToStatus(targetCol.name) : selectedTask.status;
     const updatedTask: Task = {
       ...selectedTask,
       columnId: newColumnId,
@@ -1017,6 +1106,25 @@ export default function Board() {
                               )}
                             </div>
                             <div className="flex items-center">
+                              {column.name.toLowerCase().includes('done') && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setHideArchivedDone((prev) => {
+                                      const next = !prev;
+                                      localStorage.setItem('alinea_board_hide_done', String(next));
+                                      return next;
+                                    });
+                                  }}
+                                  className="h-7 px-2 text-xs text-secondary-foreground hover:text-foreground flex items-center gap-1 mr-1"
+                                  title={hideArchivedDone ? "Show archived completed cards" : "Collapse completed cards from board view"}
+                                >
+                                  <Archive className="w-3.5 h-3.5" />
+                                  <span className="text-[11px] font-medium">{hideArchivedDone ? "Show" : "Archive"}</span>
+                                </Button>
+                              )}
                               <Button 
                                 variant="ghost" 
                                 size="icon" 
@@ -1039,7 +1147,31 @@ export default function Board() {
                                   snapshot.isDraggingOver ? 'bg-primary-container/30' : ''
                                 }`}
                               >
-                                {columnTasks.map((task, taskIndex) => {
+                                {column.name.toLowerCase().includes('done') && hideArchivedDone && columnTasks.length > 0 ? (
+                                  <div className="p-4 bg-surface-canvas border border-dashed border-border rounded-xl text-center flex flex-col items-center gap-2 my-2">
+                                    <Archive className="w-5 h-5 text-muted-foreground" />
+                                    <div className="space-y-0.5">
+                                      <span className="text-xs font-semibold text-foreground block">
+                                        {columnTasks.length} Completed Card{columnTasks.length > 1 ? 's' : ''} Archived
+                                      </span>
+                                      <span className="text-[11px] text-muted-foreground block">
+                                        Retained permanently in Feedback &gt; Released
+                                      </span>
+                                    </div>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => {
+                                        setHideArchivedDone(false);
+                                        localStorage.setItem('alinea_board_hide_done', 'false');
+                                      }}
+                                      className="text-xs h-7 text-primary border-primary/30 hover:bg-primary/10 mt-1"
+                                    >
+                                      Expand Cards
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  columnTasks.map((task, taskIndex) => {
                                   const enriched = enrichTask(task);
                                   const criteriaSummary = getCriteriaSummary(enriched.acceptanceCriteria);
                                   return (
@@ -1085,12 +1217,20 @@ export default function Board() {
                                                     {criteriaSummary}
                                                   </span>
                                                 )}
-                                                {enriched.requesterName && (
-                                                  <span className="text-[10px] text-muted-foreground flex items-center gap-0.5 ml-auto">
+                                                {enriched.assigneeId ? (
+                                                  <div
+                                                    className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-primary/10 text-primary border border-primary/20 ml-auto"
+                                                    title={`Assigned to ${teamMembers.find(m => m.userId === enriched.assigneeId)?.name || 'Team Member'}`}
+                                                  >
+                                                    <User className="w-2.5 h-2.5" />
+                                                    <span>{(teamMembers.find(m => m.userId === enriched.assigneeId)?.name || 'Assigned').split(' ')[0]}</span>
+                                                  </div>
+                                                ) : enriched.requesterName ? (
+                                                  <span className="text-[10px] text-muted-foreground flex items-center gap-0.5 ml-auto" title="Unassigned">
                                                     <User className="w-2.5 h-2.5" />
                                                     {enriched.requesterName.split(' ')[0]}
                                                   </span>
-                                                )}
+                                                ) : null}
                                               </div>
                                             </div>
                                             
@@ -1124,7 +1264,8 @@ export default function Board() {
                                       )}
                                     </Draggable>
                                   );
-                                })}
+                                })
+                              )}
                                 {provided.placeholder}
                                 
                                 {/* Inline Quick Add Task Skeleton */}
@@ -1365,6 +1506,35 @@ export default function Board() {
                       </SelectContent>
                     </Select>
                   </div>
+
+                  {/* Assignee Selector */}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
+                      <User className="w-3.5 h-3.5 text-primary" />
+                      Assignee:
+                    </span>
+                    <Select
+                      value={selectedTask.assigneeId || 'unassigned'}
+                      onValueChange={(val) => {
+                        const newId = val === 'unassigned' ? null : val;
+                        handleUpdateTaskField('assigneeId', newId);
+                      }}
+                    >
+                      <SelectTrigger className="h-7 text-xs w-[135px] bg-surface border-border font-medium">
+                        <SelectValue placeholder="Unassigned" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unassigned" className="text-xs italic text-muted-foreground">
+                          Unassigned
+                        </SelectItem>
+                        {teamMembers.map((m) => (
+                          <SelectItem key={m.userId} value={m.userId} className="text-xs">
+                            {m.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
                 {/* Origin Traceability Section */}
@@ -1424,18 +1594,29 @@ export default function Board() {
                     </div>
                     <div className="flex items-center gap-2">
                       {criteria.length > 0 && (
-                        <span className="text-xs font-semibold text-secondary-foreground">
+                        <span className="text-xs font-semibold text-secondary-foreground mr-1">
                           {completedCriteriaCount} of {criteria.length} completed
                         </span>
                       )}
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handleApplyPreset(STANDARD_DOD_PRESET)}
-                        className="h-6 text-[11px] px-2 text-primary border-primary/30 hover:bg-primary/10 flex items-center gap-1"
-                        title="Load standard Definition of Done checklist"
+                        onClick={handleGenerateAiCriteria}
+                        disabled={isGeneratingCriteria}
+                        className="h-6 text-[11px] px-2 text-primary border-primary/30 hover:bg-primary/10 flex items-center gap-1 font-medium"
+                        title="Generate acceptance criteria using AI"
                       >
-                        <Zap className="w-3 h-3" />
+                        <Sparkles className="w-3 h-3" />
+                        {isGeneratingCriteria ? "Generating..." : "Generate with AI"}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleApplyPreset(effectiveDodPreset)}
+                        className="h-6 text-[11px] px-2 text-secondary-foreground border-border hover:bg-surface-highest flex items-center gap-1"
+                        title="Load custom workspace Definition of Done checklist"
+                      >
+                        <Zap className="w-3 h-3 text-primary" />
                         Apply DoD Preset
                       </Button>
                     </div>
@@ -1497,15 +1678,27 @@ export default function Board() {
                         <p className="text-xs font-semibold text-foreground">No acceptance criteria defined</p>
                         <p className="text-[11px] text-muted-foreground">Start fresh with your own criteria or apply the standard team Definition of Done.</p>
                       </div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleApplyPreset(STANDARD_DOD_PRESET)}
-                        className="text-xs h-7 text-primary border-primary/30 hover:bg-primary/10 flex items-center gap-1.5 mt-1"
-                      >
-                        <Zap className="w-3.5 h-3.5" />
-                        Apply Standard DoD Preset
-                      </Button>
+                      <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleGenerateAiCriteria}
+                          disabled={isGeneratingCriteria}
+                          className="text-xs h-7 text-primary border-primary/30 hover:bg-primary/10 flex items-center gap-1.5 font-medium"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          {isGeneratingCriteria ? "Generating..." : "Generate with AI"}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleApplyPreset(effectiveDodPreset)}
+                          className="text-xs h-7 text-secondary-foreground border-border hover:bg-surface-highest flex items-center gap-1.5"
+                        >
+                          <Zap className="w-3.5 h-3.5 text-primary" />
+                          Apply DoD Preset
+                        </Button>
+                      </div>
                     </div>
                   )}
 

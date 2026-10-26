@@ -27,6 +27,7 @@ export const createFeatureSchema = v.object({
   projectId: v.string([v.minLength(1, "projectId is required")]),
   category: v.optional(v.picklist(FEATURE_CATEGORIES), "UI/UX"),
   tags: v.optional(v.union([v.string(), v.array(v.string())])),
+  assigneeId: v.optional(v.nullable(v.string())),
 });
 
 export type CreateFeatureInput = v.Output<typeof createFeatureSchema>;
@@ -44,6 +45,7 @@ export const updateTriageSchema = v.object({
   description: v.optional(v.string()),
   category: v.optional(v.picklist(FEATURE_CATEGORIES)),
   tags: v.optional(v.union([v.string(), v.array(v.string())])),
+  assigneeId: v.optional(v.nullable(v.string())),
 });
 
 export type UpdateTriageInput = v.Output<typeof updateTriageSchema>;
@@ -54,6 +56,7 @@ export const generateStorySchema = v.object({
   persona: v.optional(v.string()),
   context: v.optional(v.string()),
   format: v.optional(v.string()),
+  force: v.optional(v.boolean()),
 });
 
 export type GenerateStoryInput = v.Output<typeof generateStorySchema>;

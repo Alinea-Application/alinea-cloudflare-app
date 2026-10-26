@@ -15,7 +15,8 @@ const TIER_LIMITS: Record<string, number> = {
 
 const updateWorkspaceSchema = v.object({
   projectId: v.string([v.minLength(1, "projectId is required")]),
-  tier: v.picklist(["free", "pro", "enterprise"]),
+  tier: v.optional(v.picklist(["free", "pro", "enterprise"])),
+  dodPreset: v.optional(v.string()),
 });
 
 settingsRouter.use("*", async (c, next) => {
@@ -97,6 +98,7 @@ settingsRouter.get("/workspace", async (c) => {
     .select({
       id: schema.projects.id,
       tier: schema.projects.tier,
+      dodPreset: schema.projects.dodPreset,
     })
     .from(schema.projects)
     .where(eq(schema.projects.id, projectId))
@@ -119,10 +121,13 @@ settingsRouter.get("/workspace", async (c) => {
     .get();
 
   const tier = (project.tier as "free" | "pro" | "enterprise") || "free";
-  const limitForTier = TIER_LIMITS[tier] ?? 5;
+
+  const effectiveTier = (tier || project.tier || "free") as "free" | "pro" | "enterprise";
+  const limitForTier = TIER_LIMITS[effectiveTier] ?? 5;
 
   return c.json({
     tier,
+    dodPreset: project.dodPreset || "",
     usageToday: usage?.count || 0,
     limit: limitForTier,
     resetTime: "Midnight UTC",
@@ -150,10 +155,14 @@ settingsRouter.patch("/workspace", async (c) => {
     );
   }
 
-  const { projectId, tier } = parsed.output;
+  const { projectId, tier, dodPreset } = parsed.output;
 
   const project = await db
-    .select({ id: schema.projects.id })
+    .select({
+      id: schema.projects.id,
+      tier: schema.projects.tier,
+      dodPreset: schema.projects.dodPreset,
+    })
     .from(schema.projects)
     .where(eq(schema.projects.id, projectId))
     .get();
@@ -164,14 +173,20 @@ settingsRouter.patch("/workspace", async (c) => {
 
   await db
     .update(schema.projects)
-    .set({ tier })
+    .set({
+      ...(tier !== undefined ? { tier } : {}),
+      ...(dodPreset !== undefined ? { dodPreset } : {}),
+    })
     .where(eq(schema.projects.id, projectId));
 
-  const limitForTier = TIER_LIMITS[tier] ?? 5;
+
+  const effectiveTier = (tier || project.tier || "free") as "free" | "pro" | "enterprise";
+  const limitForTier = TIER_LIMITS[effectiveTier] ?? 5;
 
   return c.json({
     success: true,
     tier,
+    dodPreset: project.dodPreset || "",
     limit: limitForTier,
   });
 });

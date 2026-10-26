@@ -12,10 +12,19 @@ test.describe('Dashboard & Projects', () => {
     await page.getByLabel('Email').fill(testEmail);
     await page.getByLabel('Password').fill(testPassword);
     await page.getByRole('button', { name: 'Sign Up' }).click();
-    await page.waitForURL('**/dashboard');
+    await page.waitForURL(/\/(dashboard|onboarding)/);
   });
 
   test('should allow creating a new project workspace', async ({ page }) => {
+    if (page.url().includes('/onboarding')) {
+      const workspaceInput = page.getByLabel(/Workspace Name|Project Name/i).or(page.getByPlaceholder(/Acme|Workspace/i));
+      if (await workspaceInput.isVisible()) {
+        await workspaceInput.fill('Playwright Test Project');
+        await page.getByRole('button', { name: /Create Workspace|Continue/i }).click();
+        await page.waitForURL(/\/[^/]+\/dashboard/);
+      }
+    }
+
     // In Dashboard, look for "Create Project" or "New Workspace"
     const newProjectBtn = page.getByRole('button', { name: /New Project|Create Workspace|Create Project/i });
     

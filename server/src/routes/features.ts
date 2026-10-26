@@ -76,6 +76,8 @@ featuresRouter.get("/search", async (c) => {
   const tagQualifiers: string[] = [];
   let statusQualifier: string = "";
   let categoryQualifier: string = "";
+  let votesOperator: string | null = null;
+  let votesValue: number | null = null;
 
   const cleanQuery = queryTrimmed
     .replace(/(?:tags?):([\w,-]+)/gi, (_, val) => {
@@ -88,6 +90,11 @@ featuresRouter.get("/search", async (c) => {
     })
     .replace(/category:([\w/-]+)/gi, (_, val) => {
       categoryQualifier = val.trim().toLowerCase();
+      return "";
+    })
+    .replace(/votes:([><]=?|=?)(\d+)/gi, (_, op, val) => {
+      votesOperator = op || "=";
+      votesValue = parseInt(val, 10);
       return "";
     })
     .trim();
@@ -131,6 +138,16 @@ featuresRouter.get("/search", async (c) => {
       if (!f.tags) return false;
       const fTags = f.tags.toLowerCase().split(",").map((t) => t.trim());
       return tagQualifiers.some((tq) => fTags.some((ft) => ft.includes(tq)));
+    });
+  }
+  if (votesValue !== null) {
+    candidateFeatures = candidateFeatures.filter((f) => {
+      const v = f.votes || 0;
+      if (votesOperator === '>') return v > votesValue!;
+      if (votesOperator === '>=') return v >= votesValue!;
+      if (votesOperator === '<') return v < votesValue!;
+      if (votesOperator === '<=') return v <= votesValue!;
+      return v === votesValue;
     });
   }
 
@@ -443,11 +460,13 @@ featuresRouter.post("/:id/generate-story", async (c) => {
   const featureId = c.req.param("id");
   let reqProjectId: string | undefined = c.req.query("projectId");
 
+  let forceGen = false;
   try {
     const rawBody = await c.req.json();
     const parseResult = safeParse(generateStorySchema, rawBody);
-    if (parseResult.success && parseResult.output.projectId) {
-      reqProjectId = parseResult.output.projectId;
+    if (parseResult.success) {
+      if (parseResult.output.projectId) reqProjectId = parseResult.output.projectId;
+      if (parseResult.output.force) forceGen = true;
     }
   } catch {
     // optional body
@@ -466,7 +485,7 @@ featuresRouter.post("/:id/generate-story", async (c) => {
   const projectId = task.projectId;
 
   // 1. D1 Cache Check: If userStory and acceptanceCriteria already exist, return cached (0 quota consumed)
-  if (task.userStory && task.acceptanceCriteria && task.userStory.trim().length > 0) {
+  if (!forceGen && task.userStory && task.acceptanceCriteria && task.userStory.trim().length > 0) {
     return c.json({
       userStory: task.userStory,
       acceptanceCriteria: task.acceptanceCriteria,
@@ -734,6 +753,9 @@ featuresRouter.patch("/:id", async (c) => {
   if (body.category !== undefined) updateData.category = body.category;
   if (body.tags !== undefined) {
     updateData.tags = Array.isArray(body.tags) ? body.tags.join(", ") : body.tags;
+  }
+  if (body.assigneeId !== undefined) {
+    updateData.assigneeId = body.assigneeId;
   }
 
   await db

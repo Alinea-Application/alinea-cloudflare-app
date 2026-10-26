@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useProjectStore } from '../store/projectStore';
 import { Button } from '../components/ui/button';
+import { Textarea } from '../components/ui/textarea';
 import { cn } from '../lib/utils';
+import { CreditCard, Check, Sparkles, ExternalLink } from 'lucide-react';
 
 type WorkspaceTier = 'free' | 'pro' | 'enterprise';
 
@@ -13,31 +15,38 @@ interface WorkspaceSettings {
   usageToday: number;
   limit: number;
   resetTime: string;
+  dodPreset?: string;
+  stripeCustomerId?: string;
+  stripeSubscriptionId?: string;
 }
 
 const TIERS: Array<{
   id: WorkspaceTier;
   name: string;
+  priceLabel: string;
   limitLabel: string;
   description: string;
 }> = [
   {
     id: 'free',
     name: 'Free',
+    priceLabel: '€0 / month',
     limitLabel: '5 requests / day',
     description: 'Essential triage & manual story refinement for small teams.',
   },
   {
     id: 'pro',
     name: 'Pro',
+    priceLabel: '€19 / month',
     limitLabel: '50 requests / day',
-    description: 'High-speed AI story generation with weighted triage voting.',
+    description: 'High-speed AI story generation with 2x weighted triage voting.',
   },
   {
     id: 'enterprise',
     name: 'Enterprise',
+    priceLabel: '€79 / month',
     limitLabel: '250 requests / day',
-    description: 'Maximum AI throughput, cross-team analytics & priority quotas.',
+    description: 'Maximum AI throughput, 5x voting weight & cross-team analytics.',
   },
 ];
 
@@ -46,6 +55,7 @@ export default function Settings() {
   const { currentProject, setCurrentProject } = useProjectStore();
   const queryClient = useQueryClient();
   const [isDeleting, setIsDeleting] = useState(false);
+  const [dodPresetInput, setDodPresetInput] = useState('');
 
   const { data: workspaceSettings } = useQuery<WorkspaceSettings>({
     queryKey: ['workspaceSettings', currentProject?.id],
@@ -65,8 +75,14 @@ export default function Settings() {
     enabled: !!currentProject?.id,
   });
 
-  const updateTierMutation = useMutation({
-    mutationFn: async (targetTier: WorkspaceTier) => {
+  useEffect(() => {
+    if (workspaceSettings?.dodPreset !== undefined) {
+      setDodPresetInput(workspaceSettings.dodPreset);
+    }
+  }, [workspaceSettings?.dodPreset]);
+
+  const updateDodMutation = useMutation({
+    mutationFn: async (presetText: string) => {
       const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/settings/workspace`, {
         method: 'PATCH',
         headers: {
@@ -75,35 +91,101 @@ export default function Settings() {
         credentials: 'include',
         body: JSON.stringify({
           projectId: currentProject?.id,
-          tier: targetTier,
+          dodPreset: presetText,
         }),
       });
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Failed to update workspace tier');
+        throw new Error(err.error || 'Failed to update Definition of Done preset');
       }
 
-      return res.json() as Promise<{ success: boolean; tier: WorkspaceTier; limit: number }>;
+      return res.json() as Promise<{ success: boolean; dodPreset: string }>;
     },
     onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['workspaceSettings', currentProject?.id] });
-      const tierName = data.tier.charAt(0).toUpperCase() + data.tier.slice(1);
-      if (data.tier === 'pro' || data.tier === 'enterprise') {
-        toast.success(`Workspace upgraded to ${tierName} tier`);
+      queryClient.setQueryData(['workspaceSettings', currentProject?.id], (old: any) =>
+        old ? { ...old, dodPreset: data.dodPreset } : old
+      );
+      toast.success('Definition of Done preset saved');
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to save Definition of Done preset');
+    },
+  });
+
+  const checkoutMutation = useMutation({
+    mutationFn: async (targetTier: WorkspaceTier) => {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/billing/create-checkout-session`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          projectId: currentProject?.id,
+          targetTier,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to create checkout session');
+      }
+
+      return res.json() as Promise<{ url?: string; simulated?: boolean; tier: WorkspaceTier; limit: number }>;
+    },
+    onSuccess: (data) => {
+      if (data.url) {
+        // Redirect to Stripe Checkout (Cards, Apple Pay, MB WAY)
+        window.location.href = data.url;
       } else {
-        toast.success(`Workspace updated to ${tierName} tier`);
+        // Dev / Sandbox simulated upgrade
+        queryClient.setQueryData(['workspaceSettings', currentProject?.id], (old: any) =>
+          old ? { ...old, tier: data.tier, limit: data.limit } : old
+        );
+        queryClient.invalidateQueries({ queryKey: ['workspaceSettings', currentProject?.id] });
+        const tierName = data.tier.charAt(0).toUpperCase() + data.tier.slice(1);
+        toast.success(`[Test Mode] Upgraded to ${tierName} tier with Card / MB WAY simulation!`);
       }
     },
     onError: (err: Error) => {
-      toast.error(err.message || 'Failed to update workspace tier');
+      toast.error(err.message || 'Failed to switch subscription tier');
+    },
+  });
+
+  const portalMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/billing/create-portal-session`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          projectId: currentProject?.id,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to open billing portal');
+      }
+
+      return res.json() as Promise<{ url: string }>;
+    },
+    onSuccess: (data) => {
+      if (data.url) {
+        window.location.href = data.url;
+      }
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Billing portal unavailable');
     },
   });
 
   const handleDeleteProject = async () => {
     if (!currentProject) return;
     
-    // Quick confirmation dialog
     if (!window.confirm(`Are you absolutely sure you want to delete ${currentProject.name}? This cannot be undone.`)) {
       return;
     }
@@ -116,7 +198,6 @@ export default function Settings() {
       });
       
       if (res.ok) {
-        // Clear project and kick them to onboarding so they can select/create another
         setCurrentProject(null);
         navigate('/onboarding');
         toast.success("Workspace deleted successfully.");
@@ -169,19 +250,32 @@ export default function Settings() {
                 className={cn(
                   "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border",
                   currentTier === 'enterprise'
-                    ? 'bg-accent-info/15 text-accent-info border-accent-info/30'
+                    ? 'bg-accent-info/20 text-accent-info border-accent-info/40 font-bold'
                     : currentTier === 'pro'
-                    ? 'bg-primary-container text-primary border-primary/30'
-                    : 'bg-surface-highest text-secondary-foreground border-border'
+                    ? 'bg-primary-container text-primary border-primary/30 font-bold'
+                    : 'bg-surface-highest text-foreground border-border font-medium'
                 )}
               >
-                {currentTier.charAt(0).toUpperCase() + currentTier.slice(1)}
+                {currentTier.charAt(0).toUpperCase() + currentTier.slice(1)} Tier
               </span>
             </div>
             <p className="text-[14px] text-secondary-foreground">
               Monitor daily AI user story generation quota and upgrade workspace capabilities.
             </p>
           </div>
+          {currentTier !== 'free' && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => portalMutation.mutate()}
+              disabled={portalMutation.isPending}
+              className="flex items-center gap-1.5 self-start sm:self-auto"
+            >
+              <CreditCard className="w-4 h-4" />
+              <span>Manage Billing</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-70" />
+            </Button>
+          )}
         </div>
 
         {/* Live Daily AI Quota Meter */}
@@ -224,11 +318,16 @@ export default function Settings() {
           </div>
         </div>
 
-        {/* Tier Switcher Buttons */}
+        {/* Symmetrical Tier Switcher Cards */}
         <div className="flex flex-col gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">Switch Plan Tier</h3>
-            <p className="text-xs text-secondary-foreground">Select a subscription tier to adjust daily AI generation limits.</p>
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Switch Plan Tier</h3>
+              <p className="text-xs text-secondary-foreground">Select a subscription tier with Card or MB WAY checkout.</p>
+            </div>
+            <span className="text-[11px] font-mono text-muted-foreground bg-surface-canvas px-2 py-0.5 rounded border border-border">
+              Dev Mode Sandbox Active
+            </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {TIERS.map((tierOption) => {
@@ -237,40 +336,101 @@ export default function Settings() {
                 <div
                   key={tierOption.id}
                   className={cn(
-                    "flex flex-col justify-between p-4 rounded-lg border transition-all",
+                    "flex flex-col justify-between p-5 rounded-xl border-2 transition-all",
                     isSelected
-                      ? "bg-surface-high border-primary ring-1 ring-primary"
-                      : "bg-surface border-border hover:border-surface-highest"
+                      ? "bg-surface-high border-primary shadow-sm"
+                      : "bg-surface border-border hover:border-secondary-foreground/40"
                   )}
                 >
                   <div className="flex flex-col gap-2 mb-4">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-foreground text-sm">{tierOption.name}</span>
-                      {isSelected && (
-                        <span className="text-[11px] font-semibold text-primary bg-primary-container px-2 py-0.5 rounded-full border border-primary/20">
-                          Current
+                      {isSelected ? (
+                        <span className="text-[11px] font-semibold text-primary bg-primary-container px-2.5 py-0.5 rounded-full border border-primary/30">
+                          Current Plan
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-medium text-secondary-foreground bg-surface-highest px-2.5 py-0.5 rounded-full border border-border">
+                          {tierOption.name} Tier
                         </span>
                       )}
+                    </div>
+                    <div className="flex items-baseline gap-1 mt-1">
+                      <span className="text-lg font-bold text-foreground font-mono">{tierOption.priceLabel}</span>
                     </div>
                     <span className="text-xs font-semibold text-foreground">{tierOption.limitLabel}</span>
                     <span className="text-xs text-secondary-foreground leading-relaxed">{tierOption.description}</span>
                   </div>
 
-                  <Button
-                    variant={isSelected ? "secondary" : "default"}
-                    size="sm"
-                    className="w-full"
-                    disabled={updateTierMutation.isPending}
-                    onClick={() => updateTierMutation.mutate(tierOption.id)}
-                  >
-                    {updateTierMutation.isPending && updateTierMutation.variables === tierOption.id
-                      ? "Switching..."
-                      : tierOption.name}
-                  </Button>
+                  {isSelected ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full bg-surface-highest text-foreground border-border hover:bg-surface-highest cursor-default font-medium"
+                      disabled
+                    >
+                      <Check className="w-3.5 h-3.5 mr-1 text-primary" />
+                      Active Plan
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="default"
+                      size="sm"
+                      className="w-full bg-primary text-primary-foreground hover:bg-primary-hover font-medium shadow-sm"
+                      disabled={checkoutMutation.isPending}
+                      onClick={() => checkoutMutation.mutate(tierOption.id)}
+                    >
+                      {checkoutMutation.isPending && checkoutMutation.variables === tierOption.id
+                        ? "Connecting..."
+                        : tierOption.id === 'free'
+                        ? "Downgrade to Free"
+                        : `Upgrade to ${tierOption.name}`}
+                    </Button>
+                  )}
                 </div>
               );
             })}
           </div>
+        </div>
+      </div>
+
+      {/* Definition of Done (DoD) Preset Section */}
+      <div className="flex flex-col gap-5 bg-surface border border-border p-6 rounded-xl shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-primary" />
+              <h2 className="text-[18px] font-semibold text-foreground">Definition of Done (DoD) Preset</h2>
+            </div>
+            <p className="text-[14px] text-secondary-foreground">
+              Define the default acceptance criteria checklist applied to tasks across {currentProject?.name || 'this workspace'}.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => updateDodMutation.mutate(dodPresetInput)}
+            disabled={updateDodMutation.isPending}
+            className="self-start sm:self-auto"
+          >
+            {updateDodMutation.isPending ? "Saving..." : "Save DoD Preset"}
+          </Button>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <label htmlFor="dod-preset-textarea" className="text-xs font-semibold text-foreground">
+            Standard Checklist Items (Markdown Format)
+          </label>
+          <Textarea
+            id="dod-preset-textarea"
+            value={dodPresetInput}
+            onChange={(e) => setDodPresetInput(e.target.value)}
+            rows={5}
+            placeholder={`- [ ] Implementation satisfies all specified acceptance criteria\n- [ ] Unit, integration, and regression tests pass cleanly\n- [ ] Accessible contrast and keyboard navigation verified\n- [ ] Data persistence and real-time synchronization validated`}
+            className="font-mono text-xs bg-surface-canvas border-border text-foreground leading-relaxed"
+          />
+          <p className="text-xs text-muted-foreground">
+            These checklist items are loaded inside the Task Detail modal on the Board whenever team members click "Apply DoD Preset".
+          </p>
         </div>
       </div>
 

@@ -23,6 +23,10 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-container: var(--primary-container);
 
+  /* Secondary */
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
   /* Surfaces & Hierarchy */
   --color-surface-canvas: var(--surface-canvas);
   --color-surface: var(--surface);
@@ -54,6 +58,7 @@
     --primary-hover: #03523b;
     --primary-foreground: #ffffff;
     --primary-container: #d1fae5;
+    --secondary: #e2e8f0;
 
     /* Surfaces (Light Canvas) */
     --surface-canvas: #f8fafc;
@@ -84,6 +89,7 @@
     --primary-hover: #34d399;
     --primary-foreground: #052e1c;
     --primary-container: rgba(78, 222, 163, 0.15);
+    --secondary: #262c3a;
 
     /* Surfaces (Dark Slate) */
     --surface-canvas: #0f131c;

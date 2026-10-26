@@ -43,10 +43,13 @@ import { projectsRouter } from "./routes/projects";
 import { teamRouter } from "./routes/team";
 import { boardsRouter } from "./routes/boards";
 import { analyticsRouter } from "./routes/analytics";
+import { billingRouter } from "./routes/billing";
 
 app.route("/api/features", featuresRouter);
 app.route("/api/sprints", sprintsRouter);
 app.route("/api/settings", settingsRouter);
+app.route("/api/billing", billingRouter);
+app.route("/api/team", teamRouter);
 app.route("/api/projects/team", teamRouter);
 app.route("/api/projects/boards", boardsRouter);
 app.route("/api/projects", projectsRouter);

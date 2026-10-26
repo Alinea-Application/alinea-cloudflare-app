@@ -70,6 +70,9 @@ export const projects = sqliteTable('projects', {
   stripeCustomerId: text('stripe_customer_id'),
   stripeSubscriptionId: text('stripe_subscription_id'),
   
+  // Customizable Definition of Done preset
+  dodPreset: text('dod_preset'),
+  
   createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),
 });
 
