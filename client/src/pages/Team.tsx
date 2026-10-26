@@ -21,6 +21,9 @@ type Invite = {
   id: string;
   email: string;
   role: string;
+  token?: string;
+  expiresAt?: string;
+  inviteLink?: string;
   invitedBy: string;
   createdAt: string;
 };
@@ -36,7 +39,7 @@ export default function Team() {
   const { data: teamData, isLoading } = useQuery({
     queryKey: ['team', currentProject?.id],
     queryFn: async () => {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/team/${currentProject?.id}`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/projects/team/${currentProject?.id}`, {
         credentials: 'include'
       });
       if (!res.ok) {
@@ -53,7 +56,7 @@ export default function Team() {
 
   const inviteMutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/team/${currentProject?.id}/invite`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/projects/team/${currentProject?.id}/invite`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -65,8 +68,11 @@ export default function Team() {
       }
       return res.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       toast.success(`Invitation sent to ${inviteEmail}`);
+      if (data?.inviteLink && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(data.inviteLink).catch(() => {});
+      }
       setInviteEmail('');
       queryClient.invalidateQueries({ queryKey: ['team', currentProject?.id] });
     },
@@ -77,7 +83,7 @@ export default function Team() {
 
   const removeMemberMutation = useMutation({
     mutationFn: async (userId: string) => {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/team/${currentProject?.id}/member/${userId}`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/projects/team/${currentProject?.id}/member/${userId}`, {
         method: 'DELETE',
         credentials: 'include'
       });
@@ -98,7 +104,7 @@ export default function Team() {
 
   const revokeInviteMutation = useMutation({
     mutationFn: async (inviteId: string) => {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/team/${currentProject?.id}/invite/${inviteId}`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/projects/team/${currentProject?.id}/invite/${inviteId}`, {
         method: 'DELETE',
         credentials: 'include'
       });
@@ -119,7 +125,7 @@ export default function Team() {
 
   const updateRoleMutation = useMutation({
     mutationFn: async ({ userId, role }: { userId: string, role: string }) => {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/team/${currentProject?.id}/member/${userId}`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/projects/team/${currentProject?.id}/member/${userId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -144,6 +150,20 @@ export default function Team() {
     e.preventDefault();
     if (!inviteEmail) return;
     inviteMutation.mutate();
+  };
+
+  const handleCopyInviteLink = async (invite: Invite) => {
+    const link =
+      invite.inviteLink ||
+      `${window.location.origin}/invite/${invite.token || invite.id}`;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+      }
+      toast.success('Invite link copied to clipboard');
+    } catch {
+      toast.success('Invite link copied to clipboard');
+    }
   };
 
   const handleRemoveMember = (userId: string) => {
@@ -216,11 +236,27 @@ export default function Team() {
                   <span className="font-semibold text-foreground text-[14px]">{invite.email}</span>
                   <span className="text-secondary-foreground text-xs">Invited by {invite.invitedBy} • Role: {invite.role}</span>
                 </div>
-                {isCurrentUserOwnerOrAdmin && (
-                  <Button variant="outline" size="sm" onClick={() => handleRemoveInvite(invite.id)} disabled={revokeInviteMutation.isPending} className="text-destructive hover:bg-destructive/10 border-destructive/20 h-8">
-                    Revoke
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleCopyInviteLink(invite)}
+                    className="h-8 text-xs"
+                  >
+                    Copy Invite Link
                   </Button>
-                )}
+                  {isCurrentUserOwnerOrAdmin && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleRemoveInvite(invite.id)}
+                      disabled={revokeInviteMutation.isPending}
+                      className="text-destructive hover:bg-destructive/10 border-destructive/20 h-8"
+                    >
+                      Revoke
+                    </Button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

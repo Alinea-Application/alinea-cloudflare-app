@@ -143,8 +143,7 @@ projectsRouter.post('/join', async (c) => {
 
   // Check if already a member
   const existing = await db.select().from(schema.projectMembers)
-    .where(eq(schema.projectMembers.projectId, project.id))
-    .where(eq(schema.projectMembers.userId, user.id as string))
+    .where(and(eq(schema.projectMembers.projectId, project.id), eq(schema.projectMembers.userId, user.id as string)))
     .get();
 
   if (!existing) {
@@ -168,8 +167,7 @@ projectsRouter.delete('/:id', async (c) => {
   // Verify the user is an owner of this project
   const membership = await db.select()
     .from(schema.projectMembers)
-    .where(eq(schema.projectMembers.projectId, projectId))
-    .where(eq(schema.projectMembers.userId, user.id as string))
+    .where(and(eq(schema.projectMembers.projectId, projectId), eq(schema.projectMembers.userId, user.id as string)))
     .get();
 
   if (!membership || membership.role !== 'owner') {

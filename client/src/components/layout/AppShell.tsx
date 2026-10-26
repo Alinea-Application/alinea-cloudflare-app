@@ -82,7 +82,7 @@ export function AppShell() {
   const { data: projects = [], isLoading: isLoadingProjects } = useQuery({
     queryKey: ['projects'],
     queryFn: async () => {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/projects`, {
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include'
       });
@@ -108,7 +108,7 @@ export function AppShell() {
 
   const createProjectMutation = useMutation({
     mutationFn: async (name: string) => {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/projects`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

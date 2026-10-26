@@ -86,8 +86,17 @@ export const projectInvites = sqliteTable('project_invites', {
   projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
   email: text('email').notNull(),
   role: text('role').default('member').notNull(),
+  token: text('token').default(''),
+  expiresAt: integer('expires_at', { mode: 'timestamp' }),
   invitedBy: text('invited_by').notNull().references(() => user.id, { onDelete: 'cascade' }),
   createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),
+});
+
+export const workspaceAiUsage = sqliteTable('workspace_ai_usage', {
+  id: text('id').primaryKey(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  date: text('date').notNull(), // 'YYYY-MM-DD'
+  count: integer('count').default(0).notNull(),
 });
 
 // Workspaces / Boards within a Project
@@ -137,6 +146,15 @@ export const tasks = sqliteTable('tasks', {
   aiEffortScore: integer('ai_effort_score'),
   aiImpactScore: integer('ai_impact_score'),
   acceptanceCriteria: text('acceptance_criteria'),
+
+  // Wave 0 Additions
+  category: text('category').default('UI/UX'),
+  priority: text('priority').default('Medium'),
+  impact: integer('impact').default(3),
+  effort: integer('effort').default(3),
+  userStory: text('user_story'),
+  tags: text('tags'),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }),
   
   order: integer('order').notNull(),
   createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),

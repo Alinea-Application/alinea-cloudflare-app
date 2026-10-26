@@ -25,7 +25,7 @@ export function Onboarding() {
 
   useEffect(() => {
     if (!session) return;
-    fetch(`${import.meta.env.VITE_API_URL}/api/projects/invites`, {
+    fetch(`${import.meta.env.VITE_API_URL || ""}/api/projects/invites`, {
       credentials: 'include'
     })
       .then(res => res.json())
@@ -39,7 +39,7 @@ export function Onboarding() {
 
     setLoading(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/projects`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -61,7 +61,7 @@ export function Onboarding() {
 
   const handleAcceptInvite = async (inviteId: string) => {
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/projects/invites/${inviteId}/accept`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/projects/invites/${inviteId}/accept`, {
         method: 'POST',
         credentials: 'include'
       });

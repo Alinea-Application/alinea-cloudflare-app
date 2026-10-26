@@ -2,9 +2,21 @@ import { Hono } from "hono";
 import { getAuth } from "../auth";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../db/schema";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
+import * as v from "valibot";
 
 export const settingsRouter = new Hono<{ Bindings: { DB: D1Database } }>();
+
+const TIER_LIMITS: Record<string, number> = {
+  free: 5,
+  pro: 50,
+  enterprise: 250,
+};
+
+const updateWorkspaceSchema = v.object({
+  projectId: v.string([v.minLength(1, "projectId is required")]),
+  tier: v.picklist(["free", "pro", "enterprise"]),
+});
 
 settingsRouter.use("*", async (c, next) => {
   const auth = getAuth(c.env);
@@ -70,4 +82,96 @@ settingsRouter.post("/password", async (c) => {
   } catch (error: any) {
     return c.json({ error: error.message || "Failed to set password" }, 400);
   }
+});
+
+// GET /api/settings/workspace
+settingsRouter.get("/workspace", async (c) => {
+  const db = drizzle(c.env.DB, { schema });
+  const projectId = c.req.query("projectId");
+
+  if (!projectId) {
+    return c.json({ error: "projectId is required" }, 400);
+  }
+
+  const project = await db
+    .select({
+      id: schema.projects.id,
+      tier: schema.projects.tier,
+    })
+    .from(schema.projects)
+    .where(eq(schema.projects.id, projectId))
+    .get();
+
+  if (!project) {
+    return c.json({ error: "Project not found" }, 404);
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const usage = await db
+    .select()
+    .from(schema.workspaceAiUsage)
+    .where(
+      and(
+        eq(schema.workspaceAiUsage.projectId, projectId),
+        eq(schema.workspaceAiUsage.date, today)
+      )
+    )
+    .get();
+
+  const tier = (project.tier as "free" | "pro" | "enterprise") || "free";
+  const limitForTier = TIER_LIMITS[tier] ?? 5;
+
+  return c.json({
+    tier,
+    usageToday: usage?.count || 0,
+    limit: limitForTier,
+    resetTime: "Midnight UTC",
+  });
+});
+
+// PATCH /api/settings/workspace
+settingsRouter.patch("/workspace", async (c) => {
+  const db = drizzle(c.env.DB, { schema });
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+
+  const parsed = v.safeParse(updateWorkspaceSchema, body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        error: "Validation error",
+        issues: parsed.issues.map((i) => i.message),
+      },
+      400
+    );
+  }
+
+  const { projectId, tier } = parsed.output;
+
+  const project = await db
+    .select({ id: schema.projects.id })
+    .from(schema.projects)
+    .where(eq(schema.projects.id, projectId))
+    .get();
+
+  if (!project) {
+    return c.json({ error: "Project not found" }, 404);
+  }
+
+  await db
+    .update(schema.projects)
+    .set({ tier })
+    .where(eq(schema.projects.id, projectId));
+
+  const limitForTier = TIER_LIMITS[tier] ?? 5;
+
+  return c.json({
+    success: true,
+    tier,
+    limit: limitForTier,
+  });
 });

@@ -9,6 +9,7 @@ import Board from './pages/Board';
 import { Onboarding } from './pages/Onboarding';
 import { NotFound } from './pages/NotFound';
 import Team from './pages/Team';
+import InviteAccept from './pages/InviteAccept';
 import { authClient } from './lib/auth-client';
 import { AppShell } from './components/layout/AppShell';
 import { useProjectStore } from './store/projectStore';
@@ -19,6 +20,7 @@ function App() {
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/onboarding" element={<Onboarding />} />
+      <Route path="/invite/:token" element={<InviteAccept />} />
       
       {/* Protected routes wrapped in AppShell */}
       <Route path="/:slug" element={<AppShell />}>

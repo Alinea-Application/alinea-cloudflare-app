@@ -1,6 +1,11 @@
-import { Server } from "partyserver";
 import { Hono } from "hono";
 import { getAuth } from "./auth";
+
+declare module "hono" {
+  interface ContextVariableMap {
+    user: any;
+  }
+}
 
 import { cors } from "hono/cors";
 
@@ -37,13 +42,15 @@ import { settingsRouter } from "./routes/settings";
 import { projectsRouter } from "./routes/projects";
 import { teamRouter } from "./routes/team";
 import { boardsRouter } from "./routes/boards";
+import { analyticsRouter } from "./routes/analytics";
 
 app.route("/api/features", featuresRouter);
 app.route("/api/sprints", sprintsRouter);
 app.route("/api/settings", settingsRouter);
-app.route("/api/projects", projectsRouter);
 app.route("/api/projects/team", teamRouter);
 app.route("/api/projects/boards", boardsRouter);
+app.route("/api/projects", projectsRouter);
+app.route("/api/analytics", analyticsRouter);
 
 import { routePartykitRequest } from "partyserver";
 import { YjsDocument } from "y-partyserver";
@@ -82,7 +89,7 @@ export class BoardServer extends YjsDocument<any> {
           cols = [
             { id: crypto.randomUUID(), boardId, name: 'To Do', order: 0, color: 'text-foreground bg-surface border-border' },
             { id: crypto.randomUUID(), boardId, name: 'In Progress', order: 1, color: 'text-primary bg-primary/10 border-primary/20' },
-            { id: crypto.randomUUID(), boardId, name: 'Done', order: 2, color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20' }
+            { id: crypto.randomUUID(), boardId, name: 'Done', order: 2, color: 'text-primary bg-primary/10 border-primary/20' }
           ];
           await db.insert(schema.columns).values(cols);
         }

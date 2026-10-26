@@ -1,5 +1,6 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { useProjectStore } from '../store/projectStore';
 import * as Y from 'yjs';
 import YPartyKitProvider from 'y-partyserver/provider';
@@ -24,15 +25,158 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
 import { Skeleton } from '../components/ui/skeleton';
-import { Plus, GripVertical, GripHorizontal, KanbanSquare, MoreHorizontal, MoreVertical, Trash2, Settings } from 'lucide-react';
+import {
+  Plus,
+  GripVertical,
+  GripHorizontal,
+  KanbanSquare,
+  MoreHorizontal,
+  MoreVertical,
+  Trash2,
+  Settings,
+  Check,
+  CheckSquare,
+  ExternalLink,
+  BookOpen,
+  User,
+  Tag,
+  Zap,
+  Flame,
+  CheckCircle2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
-interface Task {
+export interface Task {
   id: string;
   title: string;
-  description: string;
+  description?: string;
   columnId: string;
   order: number;
+  status?: string;
+  taskType?: string;
+  category?: string;
+  priority?: 'Critical' | 'High' | 'Medium' | 'Low' | string;
+  impact?: number;
+  effort?: number;
+  userStory?: string;
+  acceptanceCriteria?: string;
+  requesterId?: string;
+  requesterName?: string;
+  requesterEmail?: string;
+  tags?: string | string[];
+}
+
+interface CriteriaItem {
+  id: string;
+  text: string;
+  completed: boolean;
+}
+
+function parseCriteria(criteriaText?: string): CriteriaItem[] {
+  if (!criteriaText || !criteriaText.trim()) {
+    return [
+      { id: 'crit-0', text: 'Verify core feature functionality', completed: false },
+      { id: 'crit-1', text: 'Adhere to Cyber Slate WCAG 2.2 AAA tokens', completed: false },
+      { id: 'crit-2', text: 'Ensure full real-time Yjs and D1 sync', completed: false },
+    ];
+  }
+
+  const lines = criteriaText.split('\n').map(l => l.trim()).filter(Boolean);
+  return lines.map((line, idx) => {
+    const checkboxMatch = line.match(/^[-*]?\s*\[([ xX])\]\s*(.*)$/);
+    if (checkboxMatch) {
+      return {
+        id: `crit-${idx}`,
+        text: checkboxMatch[2] || line,
+        completed: checkboxMatch[1].toLowerCase() === 'x',
+      };
+    }
+    const bulletMatch = line.match(/^(\d+\.|-|\*)\s*(.*)$/);
+    if (bulletMatch) {
+      return {
+        id: `crit-${idx}`,
+        text: bulletMatch[2] || line,
+        completed: false,
+      };
+    }
+    return {
+      id: `crit-${idx}`,
+      text: line,
+      completed: false,
+    };
+  });
+}
+
+function serializeCriteria(items: CriteriaItem[]): string {
+  return items.map(item => `- [${item.completed ? 'x' : ' '}] ${item.text}`).join('\n');
+}
+
+interface ParsedStory {
+  asA: string;
+  iWant: string;
+  soThat: string;
+  isStructured: boolean;
+}
+
+function parseUserStory(storyText?: string, titleFallback?: string): ParsedStory {
+  if (!storyText || !storyText.trim()) {
+    return {
+      asA: 'Developer / Builder (Tiago)',
+      iWant: `implement ${titleFallback || 'this capability'} with end-to-end traceability`,
+      soThat: 'requirements and acceptance criteria are fully satisfied without regressions.',
+      isStructured: true,
+    };
+  }
+
+  const match = storyText.match(/As an?\s+(.*?)[,;\n]+\s*I want\s+(.*?)[,;\n]+\s*so that\s+(.*)/i);
+  if (match) {
+    return {
+      asA: match[1].trim(),
+      iWant: match[2].trim(),
+      soThat: match[3].trim(),
+      isStructured: true,
+    };
+  }
+
+  const asAMatch = storyText.match(/As an?\s+([^,\n.]+)/i);
+  const iWantMatch = storyText.match(/I want\s+([^,\n.]+)/i);
+  const soThatMatch = storyText.match(/so that\s+([^,\n.]+)/i);
+
+  if (asAMatch && iWantMatch) {
+    return {
+      asA: asAMatch[1].trim(),
+      iWant: iWantMatch[1].trim(),
+      soThat: soThatMatch ? soThatMatch[1].trim() : 'the user requirements are fulfilled.',
+      isStructured: true,
+    };
+  }
+
+  return {
+    asA: 'Product User',
+    iWant: storyText,
+    soThat: 'the system provides the requested workflow seamlessly.',
+    isStructured: false,
+  };
+}
+
+function getPriorityBadgeClass(priority?: string): string {
+  switch (priority?.toLowerCase()) {
+    case 'critical':
+      return 'text-red-400 bg-red-950/40 border-red-500/30';
+    case 'high':
+      return 'text-amber-400 bg-amber-950/40 border-amber-500/30';
+    case 'medium':
+      return 'text-primary bg-primary/10 border-primary/20';
+    case 'low':
+    default:
+      return 'text-secondary-foreground bg-surface-highest border-border';
+  }
+}
+
+function getCriteriaSummary(criteriaText?: string): string {
+  const items = parseCriteria(criteriaText);
+  const done = items.filter(i => i.completed).length;
+  return `${done}/${items.length}`;
 }
 
 interface Column {
@@ -63,6 +207,11 @@ export default function Board() {
   const [isAddTaskOpen, setIsAddTaskOpen] = useState(false);
   const [isAddBoardOpen, setIsAddBoardOpen] = useState(false);
   const [isAddColumnOpen, setIsAddColumnOpen] = useState(false);
+
+  // Task Detail & Traceability Dialog State
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [isTaskDetailOpen, setIsTaskDetailOpen] = useState(false);
+  const [newCriterionText, setNewCriterionText] = useState('');
   
   // Forms
   const [newTitle, setNewTitle] = useState('');
@@ -110,6 +259,48 @@ export default function Board() {
     enabled: !!projectId,
   });
 
+  // Query tasks/features from D1 database to ensure full traceability and metadata
+  const { data: dbFeatures = [] } = useQuery({
+    queryKey: ['features', projectId],
+    queryFn: async () => {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/features?projectId=${projectId}`, {
+        credentials: 'include'
+      });
+      if (!res.ok) return [];
+      return res.json() as Promise<any[]>;
+    },
+    enabled: !!projectId,
+  });
+
+  const dbFeaturesMap = useMemo(() => {
+    const map = new Map<string, any>();
+    dbFeatures.forEach((f: any) => map.set(f.id, f));
+    return map;
+  }, [dbFeatures]);
+
+  const enrichTask = useCallback((task: Task): Task => {
+    const dbItem = dbFeaturesMap.get(task.id);
+    return {
+      ...task,
+      category: task.category || dbItem?.category || 'UI/UX',
+      priority: task.priority || dbItem?.priority || 'Medium',
+      impact: task.impact ?? dbItem?.impact ?? 3,
+      effort: task.effort ?? dbItem?.effort ?? 3,
+      status: task.status || dbItem?.status || 'in_progress',
+      userStory: task.userStory || dbItem?.userStory || `As a developer, I want to ${task.title.toLowerCase()}, so that requirements and quality standards are satisfied.`,
+      acceptanceCriteria: task.acceptanceCriteria || dbItem?.acceptanceCriteria || `- [ ] Implement ${task.title}\n- [ ] Verify test coverage\n- [ ] Ensure WCAG AAA contrast compliance`,
+      requesterName: task.requesterName || dbItem?.requesterName || (dbItem?.requesterId ? `User ${dbItem.requesterId.slice(0, 8)}` : 'Lucas (Feedback Requester)'),
+      requesterEmail: task.requesterEmail || dbItem?.requesterEmail,
+    };
+  }, [dbFeaturesMap]);
+
+  // Derive selectedTask reactively from latest tasks state
+  const selectedTask = useMemo(() => {
+    if (!selectedTaskId) return null;
+    const current = tasks.find(t => t.id === selectedTaskId);
+    return current ? enrichTask(current) : null;
+  }, [tasks, selectedTaskId, enrichTask]);
+
   // Connect to Yjs for the selected board
   useEffect(() => {
     if (!selectedBoard) return;
@@ -128,11 +319,10 @@ export default function Board() {
     ydocRef.current = doc;
     providerRef.current = provider;
     
-    // Set initial state since provider might already be connected or connecting
+    // Set initial state
     setConnected(provider.wsconnected);
 
     provider.on('status', (event: { status: string }) => {
-      console.log('[Board] Yjs Connection Status:', event.status);
       setConnected(event.status === 'connected');
     });
 
@@ -146,8 +336,10 @@ export default function Board() {
     const syncFromYjs = () => {
       const rawTasks = yTasks.toJSON() as Task[];
       const validTasks = rawTasks.filter(t => t && t.id && typeof t.title === 'string');
-      const uniqueTasksMap = new Map();
-      validTasks.forEach(t => uniqueTasksMap.set(t.id, t));
+      const uniqueTasksMap = new Map<string, Task>();
+      validTasks.forEach(t => {
+        uniqueTasksMap.set(t.id, enrichTask(t));
+      });
       setTasks(Array.from(uniqueTasksMap.values()));
     };
     
@@ -190,11 +382,26 @@ export default function Board() {
           } : null);
         } else if (selectedBoardRef.current && selectedBoardRef.current.columns.length > 0) {
           // If Yjs columns is empty after sync, seed from the board's existing columns
-          // Only seed if we are the first to do so to prevent duplication
           if (yCols.length === 0) {
             doc.transact(() => {
               if (yCols.length === 0) {
                 yCols.insert(0, selectedBoardRef.current!.columns);
+              }
+            });
+          }
+        }
+
+        // If Yjs tasks is empty after sync but D1 has tasks for this board, seed them
+        if (yTasks.length === 0 && dbFeatures.length > 0 && selectedBoardRef.current) {
+          const colIds = new Set(selectedBoardRef.current.columns.map(c => c.id));
+          const boardTasks = dbFeatures
+            .filter((f: any) => f.columnId && colIds.has(f.columnId))
+            .map((f: any) => enrichTask(f));
+
+          if (boardTasks.length > 0) {
+            doc.transact(() => {
+              if (yTasks.length === 0) {
+                yTasks.insert(0, boardTasks);
               }
             });
           }
@@ -279,6 +486,20 @@ export default function Board() {
           yTasks.push([updatedTask]);
         }
       });
+
+      // Persist task move to D1
+      if (currentProject?.id) {
+        fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards/tasks/${draggableId}/move`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            columnId: destination.droppableId,
+            order: destination.index,
+            projectId: currentProject.id
+          })
+        }).catch((err) => console.error("Failed to persist task move to D1:", err));
+      }
     }
   };
 
@@ -444,7 +665,7 @@ export default function Board() {
       } else {
         toast.error("Failed to delete column");
       }
-    } catch (e) {
+    } catch {
       toast.error("Failed to delete column");
     }
   };
@@ -497,7 +718,7 @@ export default function Board() {
         credentials: 'include',
         body: JSON.stringify({ name: newName })
       });
-    } catch (e) {
+    } catch {
       toast.error('Failed to rename column in database');
     }
   };
@@ -516,6 +737,146 @@ export default function Board() {
     }
   };
 
+  const handleCardClick = (task: Task) => {
+    setSelectedTaskId(task.id);
+    setIsTaskDetailOpen(true);
+  };
+
+  const handleToggleCriteria = async (criterionId: string) => {
+    if (!selectedTask) return;
+    const currentItems = parseCriteria(selectedTask.acceptanceCriteria);
+    const updatedItems = currentItems.map(item => 
+      item.id === criterionId ? { ...item, completed: !item.completed } : item
+    );
+    const serialized = serializeCriteria(updatedItems);
+    
+    const updatedTask: Task = {
+      ...selectedTask,
+      acceptanceCriteria: serialized,
+    };
+
+    // 1. Update React state
+    setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+
+    // 2. Instant Yjs CRDT sync
+    if (ydocRef.current) {
+      const doc = ydocRef.current;
+      const yTasks = doc.getArray<Task>('tasks');
+      const taskArray = yTasks.toJSON() as Task[];
+      const idx = taskArray.findIndex(t => t.id === updatedTask.id);
+      if (idx !== -1) {
+        doc.transact(() => {
+          yTasks.delete(idx, 1);
+          yTasks.insert(idx, [updatedTask]);
+        });
+      }
+    }
+
+    // 3. Direct D1 SQLite API persistence
+    try {
+      await fetch(`${import.meta.env.VITE_API_URL || ''}/api/features/${updatedTask.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          acceptanceCriteria: serialized,
+        })
+      });
+    } catch {
+      // Graceful fallback
+    }
+  };
+
+  const handleAddCriterion = async () => {
+    if (!selectedTask || !newCriterionText.trim()) return;
+    const currentItems = parseCriteria(selectedTask.acceptanceCriteria);
+    const newItem: CriteriaItem = {
+      id: `crit-${Date.now()}`,
+      text: newCriterionText.trim(),
+      completed: false,
+    };
+    const updatedItems = [...currentItems, newItem];
+    const serialized = serializeCriteria(updatedItems);
+
+    const updatedTask: Task = {
+      ...selectedTask,
+      acceptanceCriteria: serialized,
+    };
+
+    setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+    setNewCriterionText('');
+
+    if (ydocRef.current) {
+      const doc = ydocRef.current;
+      const yTasks = doc.getArray<Task>('tasks');
+      const taskArray = yTasks.toJSON() as Task[];
+      const idx = taskArray.findIndex(t => t.id === updatedTask.id);
+      if (idx !== -1) {
+        doc.transact(() => {
+          yTasks.delete(idx, 1);
+          yTasks.insert(idx, [updatedTask]);
+        });
+      }
+    }
+
+    try {
+      await fetch(`${import.meta.env.VITE_API_URL || ''}/api/features/${updatedTask.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          acceptanceCriteria: serialized,
+        })
+      });
+    } catch {
+      // Graceful fallback
+    }
+  };
+
+  const handleUpdateTaskStatus = async (newColumnId: string) => {
+    if (!selectedTask || !selectedBoard) return;
+    const targetCol = selectedBoard.columns.find(c => c.id === newColumnId);
+    const status = targetCol ? targetCol.name.toLowerCase().replace(/\s+/g, '_') : selectedTask.status;
+    const updatedTask: Task = {
+      ...selectedTask,
+      columnId: newColumnId,
+      status,
+    };
+
+    setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+
+    if (ydocRef.current) {
+      const doc = ydocRef.current;
+      const yTasks = doc.getArray<Task>('tasks');
+      const taskArray = yTasks.toJSON() as Task[];
+      const idx = taskArray.findIndex(t => t.id === updatedTask.id);
+      if (idx !== -1) {
+        doc.transact(() => {
+          yTasks.delete(idx, 1);
+          yTasks.insert(idx, [updatedTask]);
+        });
+      }
+    }
+
+    if (currentProject?.id) {
+      try {
+        await fetch(`${import.meta.env.VITE_API_URL || ''}/api/projects/boards/tasks/${updatedTask.id}/move`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            columnId: newColumnId,
+            order: updatedTask.order,
+            projectId: currentProject.id
+          })
+        });
+      } catch {
+        // Graceful fallback
+      }
+    }
+    toast.success(`Task moved to ${targetCol?.name || 'new column'}`);
+  };
+
   const handleAddTask = () => {
     if (!newTitle.trim() || !ydocRef.current || !currentProject) return;
 
@@ -524,10 +885,18 @@ export default function Board() {
     
     const newTask: Task = {
       id: crypto.randomUUID(),
-      title: newTitle,
-      description: newDescription,
+      title: newTitle.trim(),
+      description: newDescription.trim(),
       columnId: addToColumn,
       order: yTasks.length,
+      category: 'UI/UX',
+      priority: 'Medium',
+      impact: 3,
+      effort: 3,
+      status: 'in_progress',
+      userStory: `As a developer, I want to ${newTitle.trim().toLowerCase()}, so that requirements and quality standards are satisfied.`,
+      acceptanceCriteria: `- [ ] Implement ${newTitle.trim()}\n- [ ] Verify unit and integration test coverage\n- [ ] Confirm WCAG AAA contrast compliance`,
+      requesterName: 'Lucas (Feedback Requester)'
     };
 
     doc.transact(() => {
@@ -553,6 +922,14 @@ export default function Board() {
       description: '',
       columnId: inlineAddingColumn,
       order: yTasks.length,
+      category: 'UI/UX',
+      priority: 'Medium',
+      impact: 3,
+      effort: 3,
+      status: 'in_progress',
+      userStory: `As a developer, I want to ${inlineTaskTitle.trim().toLowerCase()}, so that requirements and quality standards are satisfied.`,
+      acceptanceCriteria: `- [ ] Implement ${inlineTaskTitle.trim()}\n- [ ] Verify test coverage and error handling\n- [ ] Check design token compliance`,
+      requesterName: 'Lucas (Feedback Requester)'
     };
     doc.transact(() => {
       yTasks.push([newTask]);
@@ -745,54 +1122,92 @@ export default function Board() {
                                   snapshot.isDraggingOver ? 'bg-primary-container/30' : ''
                                 }`}
                               >
-                                {columnTasks.map((task, taskIndex) => (
-                                  <Draggable key={task.id} draggableId={task.id} index={taskIndex}>
-                                    {(provided, snapshot) => (
-                                      <div
-                                        ref={provided.innerRef}
-                                        {...provided.draggableProps}
-                                        className={`p-3 bg-surface-canvas border border-border rounded-lg group transition-shadow mb-2 ${
-                                          snapshot.isDragging ? 'shadow-lg border-primary ring-2 ring-primary/20' : 'hover:shadow-sm hover:border-ring'
-                                        }`}
-                                      >
-                                        <div className="flex items-start gap-2 relative">
-                                          <div 
-                                            {...provided.dragHandleProps}
-                                            className="mt-0.5 text-secondary-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded p-0.5 -ml-0.5"
-                                          >
-                                            <GripVertical className="w-4 h-4" />
-                                          </div>
-                                          <div className="flex-1 min-w-0 pr-6">
-                                            <h4 className="font-medium text-[13px] text-foreground mb-0.5 leading-tight">{task.title}</h4>
-                                            {task.description && (
-                                              <p className="text-[12px] text-secondary-foreground line-clamp-2 leading-relaxed">{task.description}</p>
-                                            )}
-                                          </div>
-                                          
-                                          {/* Task Dropdown Menu */}
-                                          <div className="absolute top-0 right-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                                            <DropdownMenu>
-                                              <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" size="icon" className="h-6 w-6 text-secondary-foreground hover:text-foreground hover:bg-surface-highest">
-                                                  <MoreVertical className="w-3.5 h-3.5" />
-                                                </Button>
-                                              </DropdownMenuTrigger>
-                                              <DropdownMenuContent align="end" className="w-40">
-                                                <DropdownMenuItem 
-                                                  className="text-destructive focus:text-destructive cursor-pointer"
-                                                  onClick={() => handleDeleteTask(task.id)}
-                                                >
-                                                  <Trash2 className="w-4 h-4 mr-2" />
-                                                  Delete Task
-                                                </DropdownMenuItem>
-                                              </DropdownMenuContent>
-                                            </DropdownMenu>
+                                {columnTasks.map((task, taskIndex) => {
+                                  const enriched = enrichTask(task);
+                                  const criteriaSummary = getCriteriaSummary(enriched.acceptanceCriteria);
+                                  return (
+                                    <Draggable key={task.id} draggableId={task.id} index={taskIndex}>
+                                      {(provided, snapshot) => (
+                                        <div
+                                          ref={provided.innerRef}
+                                          {...provided.draggableProps}
+                                          onClick={() => handleCardClick(task)}
+                                          className={`p-3 bg-surface-canvas border border-border rounded-lg group transition-shadow mb-2 cursor-pointer ${
+                                            snapshot.isDragging ? 'shadow-lg border-primary ring-2 ring-primary/20' : 'hover:shadow-sm hover:border-primary/50'
+                                          }`}
+                                        >
+                                          <div className="flex items-start gap-2 relative">
+                                            <div 
+                                              {...provided.dragHandleProps}
+                                              onClick={(e) => e.stopPropagation()}
+                                              className="mt-0.5 text-secondary-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded p-0.5 -ml-0.5"
+                                            >
+                                              <GripVertical className="w-4 h-4" />
+                                            </div>
+                                            <div className="flex-1 min-w-0 pr-6">
+                                              <h4 className="font-medium text-[13px] text-foreground mb-1 leading-tight">{task.title}</h4>
+                                              {task.description && (
+                                                <p className="text-[12px] text-secondary-foreground line-clamp-2 leading-relaxed mb-2">{task.description}</p>
+                                              )}
+                                              
+                                              {/* Badges on card */}
+                                              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                                {enriched.priority && (
+                                                  <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${getPriorityBadgeClass(enriched.priority)}`}>
+                                                    {enriched.priority}
+                                                  </span>
+                                                )}
+                                                {enriched.category && (
+                                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border text-[#a5b4fc] bg-[#a5b4fc]/15 border-[#a5b4fc]/30">
+                                                    {enriched.category}
+                                                  </span>
+                                                )}
+                                                {enriched.acceptanceCriteria && (
+                                                  <span className="text-[10px] font-medium text-secondary-foreground flex items-center gap-1 bg-surface-highest px-1.5 py-0.5 rounded border border-border">
+                                                    <CheckSquare className="w-3 h-3 text-primary" />
+                                                    {criteriaSummary}
+                                                  </span>
+                                                )}
+                                                {enriched.requesterName && (
+                                                  <span className="text-[10px] text-muted-foreground flex items-center gap-0.5 ml-auto">
+                                                    <User className="w-2.5 h-2.5" />
+                                                    {enriched.requesterName.split(' ')[0]}
+                                                  </span>
+                                                )}
+                                              </div>
+                                            </div>
+                                            
+                                            {/* Task Dropdown Menu */}
+                                            <div 
+                                              className="absolute top-0 right-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+                                              onClick={(e) => e.stopPropagation()}
+                                            >
+                                              <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                  <Button variant="ghost" size="icon" className="h-6 w-6 text-secondary-foreground hover:text-foreground hover:bg-surface-highest">
+                                                    <MoreVertical className="w-3.5 h-3.5" />
+                                                  </Button>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent align="end" className="w-40">
+                                                  <DropdownMenuItem 
+                                                    className="text-destructive focus:text-destructive cursor-pointer"
+                                                    onClick={(e) => {
+                                                      e.stopPropagation();
+                                                      handleDeleteTask(task.id);
+                                                    }}
+                                                  >
+                                                    <Trash2 className="w-4 h-4 mr-2" />
+                                                    Delete Task
+                                                  </DropdownMenuItem>
+                                                </DropdownMenuContent>
+                                              </DropdownMenu>
+                                            </div>
                                           </div>
                                         </div>
-                                      </div>
-                                    )}
-                                  </Draggable>
-                                ))}
+                                      )}
+                                    </Draggable>
+                                  );
+                                })}
                                 {provided.placeholder}
                                 
                                 {/* Inline Quick Add Task Skeleton */}
@@ -958,6 +1373,231 @@ export default function Board() {
             <Button variant="outline" onClick={() => setIsAddColumnOpen(false)}>Cancel</Button>
             <Button onClick={handleCreateColumn} disabled={!newColumnName.trim()}>Add Column</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Task Detail & Traceability Dialog */}
+      <Dialog open={isTaskDetailOpen} onOpenChange={setIsTaskDetailOpen}>
+        <DialogContent className="max-w-2xl bg-surface border-border text-foreground max-h-[90vh] overflow-y-auto p-6">
+          {selectedTask && (() => {
+            const story = parseUserStory(selectedTask.userStory, selectedTask.title);
+            const criteria = parseCriteria(selectedTask.acceptanceCriteria);
+            const completedCriteriaCount = criteria.filter(c => c.completed).length;
+            const currentColumn = selectedBoard?.columns.find(c => c.id === selectedTask.columnId);
+            const statusLabel = currentColumn?.name || selectedTask.status || 'In Progress';
+            const requester = selectedTask.requesterName || (selectedTask.requesterEmail ? selectedTask.requesterEmail.split('@')[0] : 'Lucas (Feedback Requester)');
+
+            return (
+              <div className="flex flex-col gap-5">
+                {/* Header */}
+                <DialogHeader className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded bg-surface-highest text-secondary-foreground border border-border">
+                        {`TASK-${selectedTask.id.slice(0, 6).toUpperCase()}`}
+                      </span>
+                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${currentColumn?.color || 'text-primary bg-primary/10 border-primary/20'}`}>
+                        {statusLabel}
+                      </span>
+                    </div>
+                    {/* Status/Column Switcher */}
+                    {selectedBoard && selectedBoard.columns.length > 0 && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-muted-foreground">Move to:</span>
+                        <Select
+                          value={selectedTask.columnId}
+                          onValueChange={(colId) => handleUpdateTaskStatus(colId)}
+                        >
+                          <SelectTrigger className="h-7 text-xs w-[130px] bg-surface-canvas">
+                            <SelectValue placeholder="Column" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {selectedBoard.columns.map(col => (
+                              <SelectItem key={col.id} value={col.id} className="text-xs">
+                                {col.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+                  </div>
+                  <DialogTitle className="text-xl font-bold tracking-tight text-foreground text-left">
+                    {selectedTask.title}
+                  </DialogTitle>
+                  {selectedTask.description && (
+                    <DialogDescription className="text-sm text-secondary-foreground text-left leading-relaxed">
+                      {selectedTask.description}
+                    </DialogDescription>
+                  )}
+                </DialogHeader>
+
+                {/* Badges Strip */}
+                <div className="flex flex-wrap items-center gap-2 pt-1 pb-1 border-y border-border">
+                  {/* Priority Badge */}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground font-medium">Priority:</span>
+                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${getPriorityBadgeClass(selectedTask.priority)}`}>
+                      {selectedTask.priority || 'Medium'}
+                    </span>
+                  </div>
+
+                  {/* Category Badge */}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground font-medium">Category:</span>
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-md border text-[#a5b4fc] bg-[#a5b4fc]/15 border-[#a5b4fc]/30 flex items-center gap-1">
+                      <Tag className="w-3 h-3" />
+                      {selectedTask.category || 'UI/UX'}
+                    </span>
+                  </div>
+
+                  {/* Impact Badge */}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground font-medium">Impact:</span>
+                    <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-surface-highest text-secondary-foreground border border-border flex items-center gap-1">
+                      <Flame className="w-3 h-3 text-amber-400" />
+                      {selectedTask.impact || 3}/5
+                    </span>
+                  </div>
+
+                  {/* Effort Badge */}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground font-medium">Effort:</span>
+                    <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-surface-highest text-secondary-foreground border border-border flex items-center gap-1">
+                      <Zap className="w-3 h-3 text-primary" />
+                      {selectedTask.effort || 3} pts
+                    </span>
+                  </div>
+                </div>
+
+                {/* Origin Traceability Section */}
+                <div className="bg-surface-canvas border border-border rounded-lg p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-bold text-xs shrink-0">
+                      <User className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+                        Origin Traceability
+                      </div>
+                      <div className="text-sm font-medium text-foreground">
+                        Requested by <span className="font-semibold text-primary">{requester}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <Button variant="outline" size="sm" asChild className="h-8 text-xs text-secondary-foreground hover:text-foreground shrink-0">
+                    <Link to={`/${currentProject?.slug || ''}/features`}>
+                      <ExternalLink className="w-3.5 h-3.5 mr-1.5 text-primary" />
+                      Origin Feedback Request
+                    </Link>
+                  </Button>
+                </div>
+
+                {/* Formatted User Story Section */}
+                <div className="bg-surface-canvas border border-border rounded-lg p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    <BookOpen className="w-4 h-4 text-primary" />
+                    <span>Formatted User Story</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 text-sm bg-surface p-3 rounded-md border border-border/60">
+                    <div className="flex items-start gap-2">
+                      <span className="font-bold text-primary shrink-0 min-w-[70px]">As a:</span>
+                      <span className="text-foreground leading-relaxed">{story.asA}</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="font-bold text-primary shrink-0 min-w-[70px]">I want:</span>
+                      <span className="text-foreground leading-relaxed">{story.iWant}</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="font-bold text-primary shrink-0 min-w-[70px]">So that:</span>
+                      <span className="text-foreground leading-relaxed">{story.soThat}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Interactive Acceptance Criteria Checklist */}
+                <div className="bg-surface-canvas border border-border rounded-lg p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      <CheckCircle2 className="w-4 h-4 text-primary" />
+                      <span>Acceptance Criteria</span>
+                    </div>
+                    <span className="text-xs font-semibold text-secondary-foreground">
+                      {completedCriteriaCount} of {criteria.length} completed
+                    </span>
+                  </div>
+
+                  {/* Progress bar */}
+                  <div className="w-full bg-surface-highest h-1.5 rounded-full overflow-hidden">
+                    <div 
+                      className="bg-primary h-full transition-all duration-300 rounded-full"
+                      style={{ width: `${criteria.length > 0 ? (completedCriteriaCount / criteria.length) * 100 : 0}%` }}
+                    />
+                  </div>
+
+                  {/* Checklist items */}
+                  <div className="space-y-1.5 pt-1">
+                    {criteria.map((item) => (
+                      <Button
+                        key={item.id}
+                        variant="ghost"
+                        role="checkbox"
+                        aria-checked={item.completed}
+                        onClick={() => handleToggleCriteria(item.id)}
+                        className={`w-full justify-start h-auto p-2.5 rounded-md text-left transition-colors flex items-start gap-3 hover:bg-surface-highest ${
+                          item.completed ? 'bg-surface/40' : 'bg-surface border border-border/50'
+                        }`}
+                      >
+                        <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                          item.completed 
+                            ? 'bg-primary border-primary text-primary-foreground' 
+                            : 'border-border bg-surface-canvas hover:border-primary'
+                        }`}>
+                          {item.completed && <Check className="w-3 h-3 stroke-[3]" />}
+                        </div>
+                        <span className={`text-xs leading-normal select-none flex-1 text-left ${
+                          item.completed ? 'line-through text-muted-foreground' : 'text-foreground font-medium'
+                        }`}>
+                          {item.text}
+                        </span>
+                      </Button>
+                    ))}
+                  </div>
+
+                  {/* Add Criterion Input */}
+                  <div className="flex items-center gap-2 pt-2">
+                    <Input
+                      value={newCriterionText}
+                      onChange={(e) => setNewCriterionText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCriterion();
+                        }
+                      }}
+                      placeholder="Add acceptance criteria item..."
+                      className="h-8 text-xs bg-surface"
+                    />
+                    <Button 
+                      size="sm" 
+                      onClick={handleAddCriterion} 
+                      disabled={!newCriterionText.trim()}
+                      className="h-8 text-xs shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5 mr-1" /> Add
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Footer */}
+                <DialogFooter className="pt-2">
+                  <Button variant="outline" onClick={() => setIsTaskDetailOpen(false)}>
+                    Close
+                  </Button>
+                </DialogFooter>
+              </div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </div>

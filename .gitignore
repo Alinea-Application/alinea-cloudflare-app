@@ -8,3 +8,4 @@ build/
 playwright-report/
 test-results/
 package-lock.json
+.agents/teamwork/
