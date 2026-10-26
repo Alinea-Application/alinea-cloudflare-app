@@ -37,14 +37,14 @@ const TIERS: Array<{
   {
     id: 'pro',
     name: 'Pro',
-    priceLabel: '€19 / month',
+    priceLabel: '€20 / month',
     limitLabel: '50 requests / day',
     description: 'High-speed AI story generation with 2x weighted triage voting.',
   },
   {
     id: 'enterprise',
     name: 'Enterprise',
-    priceLabel: '€79 / month',
+    priceLabel: '€80 / month',
     limitLabel: '250 requests / day',
     description: 'Maximum AI throughput, 5x voting weight & cross-team analytics.',
   },

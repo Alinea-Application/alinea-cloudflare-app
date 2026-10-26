@@ -111,7 +111,7 @@ billingRouter.post("/create-checkout-session", async (c) => {
   // Live Stripe Checkout Session with Cards + MB WAY
   try {
     const clientOrigin = getClientUrl(c);
-    const priceAmount = targetTier === "pro" ? 1900 : 7900; // in cents (€19 / €79)
+    const priceAmount = targetTier === "pro" ? 2000 : 8000; // in cents (€20 / €80)
 
     // Call Stripe REST API directly on Cloudflare Workers
     const params = new URLSearchParams();
