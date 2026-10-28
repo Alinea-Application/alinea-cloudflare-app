@@ -1498,7 +1498,7 @@ export default function Board() {
 
       {/* Task Detail & Traceability Dialog */}
       <Dialog open={isTaskDetailOpen} onOpenChange={setIsTaskDetailOpen}>
-        <DialogContent className="max-w-2xl bg-surface border-border text-foreground max-h-[90vh] overflow-y-auto p-6">
+        <DialogContent className="max-w-2xl bg-surface border-border text-foreground max-h-[90vh] overflow-y-auto overflow-x-hidden p-6">
           {selectedTask && (() => {
             const story = parseUserStory(selectedTask.userStory, selectedTask.title);
             const criteria = parseCriteria(selectedTask.acceptanceCriteria);
