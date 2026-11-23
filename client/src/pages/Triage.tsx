@@ -44,6 +44,17 @@ interface Feature {
   userStory?: string;
   acceptanceCriteria?: string;
   tags?: string;
+  aiPriorityReason?: string | null;
+}
+
+interface PrioritySuggestion {
+  suggestedPriority: string;
+  suggestedImpact: number;
+  suggestedEffort: number;
+  rationale: string;
+  isAiGenerated: boolean;
+  source: 'workers-ai' | 'heuristic-fallback';
+  requiresHumanConfirmation: boolean;
 }
 
 interface Column {
@@ -78,6 +89,11 @@ export default function Triage() {
     cached: boolean;
     quotaConsumed: number;
   } | null>(null);
+
+  // AI Priority Suggestion state (RF14, RNF30, RNF31, RNF32)
+  const [aiPrioritySuggestion, setAiPrioritySuggestion] = useState<PrioritySuggestion | null>(null);
+  const [isSuggestingPriority, setIsSuggestingPriority] = useState(false);
+  const [aiPriorityReason, setAiPriorityReason] = useState<string | null>(null);
 
   // Target board & column state
   const [selectedBoardId, setSelectedBoardId] = useState<string>('');
@@ -141,12 +157,72 @@ export default function Triage() {
     setUserStory(feature.userStory || '');
     setAcceptanceCriteria(feature.acceptanceCriteria || '');
     setCacheStatus(null);
+    setAiPrioritySuggestion(null);
+    setAiPriorityReason(feature.aiPriorityReason || null);
     setIsApproveOpen(true);
 
     // If story already exists on the feature, mark as cached
     if (feature.userStory && feature.acceptanceCriteria) {
       setCacheStatus({ cached: true, quotaConsumed: 0 });
     }
+  };
+
+  // AI Priority Suggestion Handler (RF14, RNF30, RNF31, RNF32)
+  const handleSuggestPriority = async (featureId?: string) => {
+    const target = featureId
+      ? features.find((f) => f.id === featureId) || selectedFeature
+      : selectedFeature;
+    const targetId = featureId || selectedFeature?.id;
+    if (!targetId) return;
+
+    if (featureId && (!selectedFeature || selectedFeature.id !== featureId)) {
+      if (target) {
+        handleOpenApproveModal(target);
+      }
+    }
+
+    setIsSuggestingPriority(true);
+    try {
+      const res = await fetch(`${apiUrl}/api/features/${targetId}/suggest-priority`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ projectId }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to generate priority suggestion');
+      }
+
+      const data = (await res.json()) as PrioritySuggestion;
+      setAiPrioritySuggestion(data);
+
+      if (data.source === 'heuristic-fallback') {
+        toast.info('Offline heuristic recommendation ready for review (RNF32 Fallback)');
+      } else {
+        toast.success('AI priority suggestion ready for review');
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Priority suggestion failed. You can set priority manually.');
+    } finally {
+      setIsSuggestingPriority(false);
+    }
+  };
+
+  // RNF31: Human Confirmation handlers
+  const handleApplyAiSuggestion = () => {
+    if (!aiPrioritySuggestion) return;
+    setPriority(aiPrioritySuggestion.suggestedPriority);
+    setImpact(aiPrioritySuggestion.suggestedImpact);
+    setEffort(aiPrioritySuggestion.suggestedEffort);
+    setAiPriorityReason(aiPrioritySuggestion.rationale);
+    setAiPrioritySuggestion(null);
+    toast.success('AI recommendation applied. Click Confirm to persist to board.');
+  };
+
+  const handleDismissAiSuggestion = () => {
+    setAiPrioritySuggestion(null);
   };
 
   // Generate / Fetch User Story via Sofia Metered Engine with D1 Caching
@@ -220,6 +296,7 @@ export default function Triage() {
           effort,
           userStory,
           acceptanceCriteria,
+          aiPriorityReason: aiPriorityReason || undefined,
         }),
       });
 
@@ -348,6 +425,16 @@ export default function Triage() {
                   <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-[#78350f] border border-amber-200 dark:bg-amber-950/40 dark:text-[#fbbf24] dark:border-amber-500/30">
                     Status: {feature.status}
                   </span>
+                  {feature.aiPriorityReason && (
+                    <span
+                      data-testid="ai-prioritized-badge"
+                      className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-primary-container text-primary border border-primary/20 flex items-center gap-1"
+                      title={feature.aiPriorityReason}
+                    >
+                      <Sparkles className="w-3 h-3 text-primary" />
+                      AI Prioritized
+                    </span>
+                  )}
                 </div>
 
                 <h3 className="font-semibold text-lg text-foreground mb-1 leading-snug">
@@ -361,15 +448,26 @@ export default function Triage() {
                 )}
               </div>
 
-              {/* Action Button */}
-              <Button
-                onClick={() => handleOpenApproveModal(feature)}
-                className="shrink-0 group flex items-center gap-2 whitespace-nowrap"
-              >
-                <Sparkles className="w-4 h-4 text-primary-foreground" />
-                Approve & Generate Story
-                <ArrowRight className="w-4 h-4 ml-1 group-hover:translate-x-1 transition-transform" />
-              </Button>
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  data-testid="card-ai-suggest-priority-btn"
+                  variant="outline"
+                  onClick={() => handleSuggestPriority(feature.id)}
+                  className="flex items-center gap-1.5 text-xs bg-surface hover:bg-primary-container"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-primary" />
+                  AI Priority
+                </Button>
+                <Button
+                  onClick={() => handleOpenApproveModal(feature)}
+                  className="shrink-0 group flex items-center gap-2 whitespace-nowrap"
+                >
+                  <Sparkles className="w-4 h-4 text-primary-foreground" />
+                  Approve & Generate Story
+                  <ArrowRight className="w-4 h-4 ml-1 group-hover:translate-x-1 transition-transform" />
+                </Button>
+              </div>
             </div>
           ))
         )}
@@ -415,6 +513,111 @@ export default function Triage() {
                 <p className="text-[13px] text-secondary-foreground mt-1">{selectedFeature.description}</p>
               )}
             </div>
+
+            {/* AI Priority Suggestion Trigger (RF14, RNF30, RNF31, RNF32) */}
+            <div className="flex items-center justify-between p-3 bg-surface-highest rounded-lg border border-border">
+              <div>
+                <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-primary" />
+                  AI Priority & Triaging Advisor
+                </p>
+                <p className="text-[12px] text-secondary-foreground">
+                  Analyzes feedback demand, category, and specifications to recommend priority & scores.
+                </p>
+              </div>
+              <Button
+                data-testid="ai-suggest-priority-btn"
+                variant="outline"
+                onClick={() => handleSuggestPriority()}
+                disabled={isSuggestingPriority}
+                className="text-xs shrink-0 flex items-center gap-1.5 bg-surface hover:bg-primary-container"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-primary" />
+                {isSuggestingPriority ? 'Analyzing...' : 'AI Suggest Priority'}
+              </Button>
+            </div>
+
+            {/* AI Recommendation Banner with Explicit Confirmation (RNF30, RNF31, RNF32) */}
+            {aiPrioritySuggestion && (
+              <div
+                data-testid="ai-priority-suggestion-banner"
+                className="p-4 rounded-xl border border-primary/30 bg-primary-container/20 flex flex-col gap-3 shadow-xs animate-in fade-in duration-200"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* RNF30 Visual Distinction Badge */}
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary-container text-primary border border-primary/30 flex items-center gap-1">
+                      <Sparkles className="w-3 h-3 text-primary" />
+                      Suggested by AI
+                    </span>
+
+                    {/* RNF32 Offline Heuristic Fallback Badge */}
+                    {aiPrioritySuggestion.source === 'heuristic-fallback' && (
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-[#78350f] border border-amber-200 dark:bg-amber-950/40 dark:text-[#fbbf24] dark:border-amber-500/30">
+                        Offline Heuristic Fallback — Manual Control Active
+                      </span>
+                    )}
+                  </div>
+
+                  <span className="text-[11px] text-muted-foreground font-mono">
+                    RNF31: Explicit Confirmation Required
+                  </span>
+                </div>
+
+                {/* Recommended Priority, Impact, Effort Metrics */}
+                <div className="grid grid-cols-3 gap-2 bg-surface/80 p-2.5 rounded-lg border border-border/60 text-center">
+                  <div>
+                    <p className="text-[11px] text-secondary-foreground uppercase font-semibold">Priority</p>
+                    <p className="text-sm font-bold text-foreground mt-0.5">{aiPrioritySuggestion.suggestedPriority}</p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-secondary-foreground uppercase font-semibold">Impact</p>
+                    <p className="text-sm font-bold text-foreground mt-0.5">{aiPrioritySuggestion.suggestedImpact} / 5</p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-secondary-foreground uppercase font-semibold">Effort</p>
+                    <p className="text-sm font-bold text-foreground mt-0.5">{aiPrioritySuggestion.suggestedEffort} / 5</p>
+                  </div>
+                </div>
+
+                {/* AI Rationale */}
+                <div className="text-xs text-foreground bg-surface/50 p-2.5 rounded border border-border/40 leading-relaxed">
+                  <span className="font-semibold text-secondary-foreground mr-1.5">AI Rationale:</span>
+                  {aiPrioritySuggestion.rationale}
+                </div>
+
+                {/* RNF31 Action Buttons */}
+                <div className="flex items-center justify-end gap-2 pt-1 border-t border-border/40">
+                  <Button
+                    data-testid="dismiss-ai-priority-btn"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleDismissAiSuggestion}
+                    className="text-xs text-secondary-foreground hover:text-foreground"
+                  >
+                    Dismiss / Edit Manually
+                  </Button>
+                  <Button
+                    data-testid="apply-ai-priority-btn"
+                    size="sm"
+                    onClick={handleApplyAiSuggestion}
+                    className="text-xs flex items-center gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Apply AI Suggestion
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Subtle Applied AI Prioritization Info */}
+            {aiPriorityReason && !aiPrioritySuggestion && (
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-canvas border border-border text-[12px] text-secondary-foreground">
+                <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
+                <span className="font-semibold text-foreground">AI Prioritized:</span>
+                <span className="truncate">{aiPriorityReason}</span>
+              </div>
+            )}
 
             {/* Triage Matrix Controls: Priority, Impact, Effort */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

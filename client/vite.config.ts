@@ -23,5 +23,17 @@ export default defineConfig({
   },
   define: {
     __APP_VERSION__: JSON.stringify(commitHash),
-  }
+  },
+  server: {
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8787',
+        changeOrigin: true,
+      },
+      '/parties': {
+        target: 'http://localhost:8787',
+        ws: true,
+      },
+    },
+  },
 })

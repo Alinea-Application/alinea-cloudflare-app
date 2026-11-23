@@ -7,7 +7,8 @@ import {
   KanbanSquare,
   Search,
   Bell,
-  Inbox
+  Inbox,
+  Map
 } from 'lucide-react';
 import { authClient } from '../../lib/auth-client';
 import { useProjectStore } from '../../store/projectStore';
@@ -184,6 +185,7 @@ export function AppShell() {
     { name: 'Feedback', icon: Inbox, path: `/${currentProject?.slug}/features` },
     { name: 'Triage', icon: Inbox, path: `/${currentProject?.slug}/triage` },
     { name: 'Board', icon: KanbanSquare, path: `/${currentProject?.slug}/board` },
+    { name: 'Roadmap', icon: Map, path: `/${currentProject?.slug}/roadmap` },
     { name: 'Team', icon: Users, path: `/${currentProject?.slug}/team` },
     { name: 'Project Settings', icon: Settings, path: `/${currentProject?.slug}/settings` },
   ];

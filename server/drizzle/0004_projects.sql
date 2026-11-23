@@ -8,7 +8,8 @@ CREATE TABLE `projects` (
 	`id` text PRIMARY KEY NOT NULL,
 	`name` text NOT NULL,
 	`slug` text NOT NULL UNIQUE,
-	`created_at` integer DEFAULT (strftime('%s', 'now'))
+	`created_at` integer DEFAULT (strftime('%s', 'now')),
+	`dod_preset` text
 );
 
 CREATE TABLE `project_members` (

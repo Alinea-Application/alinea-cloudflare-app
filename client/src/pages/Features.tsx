@@ -14,6 +14,7 @@ import {
   Tag,
   ThumbsUp,
   X,
+  Sparkles,
 } from 'lucide-react';
 import { useProjectStore } from '../store/projectStore';
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -37,6 +38,7 @@ interface Feature {
   category?: string;
   priority?: string;
   tags?: string;
+  aiPriorityReason?: string | null;
 }
 
 const CATEGORIES = [
@@ -391,14 +393,15 @@ export default function Features() {
                   <div className="text-[11px] font-semibold text-secondary-foreground px-2 py-0.5">Status</div>
                   <div className="flex flex-wrap gap-1 px-1">
                     {['under_review', 'planned', 'in_progress', 'in_review', 'released'].map((s) => (
-                      <button
+                      <Button
                         key={s}
-                        type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => applyFilterToken(`is:${s}`)}
-                        className="text-xs px-2 py-1 rounded-md bg-surface-canvas hover:bg-surface-highest text-foreground border border-border/70 font-mono transition-colors text-left"
+                        className="h-auto text-xs px-2 py-1 rounded-md bg-surface-canvas hover:bg-surface-highest text-foreground border border-border/70 font-mono transition-colors text-left font-normal"
                       >
                         is:{s}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 </div>
@@ -408,14 +411,15 @@ export default function Features() {
                   <div className="text-[11px] font-semibold text-secondary-foreground px-2 py-0.5">Category</div>
                   <div className="flex flex-wrap gap-1 px-1">
                     {CATEGORIES.filter((c) => c !== 'All').map((c) => (
-                      <button
+                      <Button
                         key={c}
-                        type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => applyFilterToken(`category:${c}`)}
-                        className="text-xs px-2 py-1 rounded-md bg-surface-canvas hover:bg-surface-highest text-foreground border border-border/70 font-mono transition-colors text-left"
+                        className="h-auto text-xs px-2 py-1 rounded-md bg-surface-canvas hover:bg-surface-highest text-foreground border border-border/70 font-mono transition-colors text-left font-normal"
                       >
                         category:{c}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 </div>
@@ -429,14 +433,15 @@ export default function Features() {
                     </div>
                     <div className="flex flex-wrap gap-1 px-1">
                       {dynamicTags.slice(0, 8).map((t) => (
-                        <button
+                        <Button
                           key={t}
-                          type="button"
+                          variant="outline"
+                          size="sm"
                           onClick={() => applyFilterToken(`tag:${t}`)}
-                          className="text-xs px-2 py-1 rounded-md bg-surface-canvas hover:bg-surface-highest text-foreground border border-border/70 font-mono transition-colors text-left"
+                          className="h-auto text-xs px-2 py-1 rounded-md bg-surface-canvas hover:bg-surface-highest text-foreground border border-border/70 font-mono transition-colors text-left font-normal"
                         >
                           tag:{t}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </div>
@@ -450,14 +455,15 @@ export default function Features() {
                   </div>
                   <div className="flex flex-wrap gap-1 px-1">
                     {['votes:>2', 'votes:>5', 'votes:>10'].map((v) => (
-                      <button
+                      <Button
                         key={v}
-                        type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => applyFilterToken(v)}
-                        className="text-xs px-2 py-1 rounded-md bg-surface-canvas hover:bg-surface-highest text-foreground border border-border/70 font-mono transition-colors text-left"
+                        className="h-auto text-xs px-2 py-1 rounded-md bg-surface-canvas hover:bg-surface-highest text-foreground border border-border/70 font-mono transition-colors text-left font-normal"
                       >
                         {v}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 </div>
@@ -499,18 +505,29 @@ export default function Features() {
           </div>
         ) : filteredFeatures.length > 0 ? (
           filteredFeatures.map((feature) => (
-            <FeatureCard
-              key={feature.id}
-              id={feature.id}
-              title={feature.title}
-              description={feature.description}
-              votes={feature.votes}
-              status={feature.status}
-              category={feature.category}
-              priority={feature.priority}
-              tags={feature.tags}
-              onVote={handleVote}
-            />
+            <div key={feature.id} className="relative group/feature-card">
+              <FeatureCard
+                id={feature.id}
+                title={feature.title}
+                description={feature.description}
+                votes={feature.votes}
+                status={feature.status}
+                category={feature.category}
+                priority={feature.priority}
+                tags={feature.tags}
+                onVote={handleVote}
+              />
+              {feature.aiPriorityReason && (
+                <div
+                  data-testid="ai-prioritized-badge"
+                  title={`AI Prioritized: ${feature.aiPriorityReason}`}
+                  className="absolute top-3.5 right-3.5 sm:top-4 sm:right-36 flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-primary-container text-primary border border-primary/30 shadow-xs pointer-events-auto"
+                >
+                  <Sparkles className="w-3 h-3 text-primary" />
+                  <span>AI Prioritized</span>
+                </div>
+              )}
+            </div>
           ))
         ) : (
           <div className="flex flex-col items-center justify-center py-16 bg-surface border border-dashed border-border rounded-xl">

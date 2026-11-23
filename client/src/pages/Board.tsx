@@ -49,6 +49,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { TaskTraceabilityTabs } from '../components/board/TaskTraceabilityTabs';
 
 export interface Task {
   id: string;
@@ -671,6 +672,24 @@ export default function Board() {
     setIsTaskDetailOpen(true);
   };
 
+  const recordVersionSnapshot = useCallback(async (taskId: string, summary: string) => {
+    if (!currentProject?.id) return;
+    try {
+      await fetch(`${import.meta.env.VITE_API_URL || ''}/api/traceability/${taskId}/versions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          projectId: currentProject.id,
+          changeSummary: summary,
+        }),
+      });
+      queryClient.invalidateQueries({ queryKey: ['traceability', currentProject.id, taskId] });
+    } catch {
+      // Background snapshot error can be silently ignored
+    }
+  }, [currentProject, queryClient]);
+
   const handleToggleCriteria = async (criterionId: string) => {
     if (!selectedTask) return;
     const currentItems = parseCriteria(selectedTask.acceptanceCriteria);
@@ -711,6 +730,7 @@ export default function Board() {
           acceptanceCriteria: serialized,
         })
       });
+      void recordVersionSnapshot(updatedTask.id, "Toggled acceptance criterion status");
     } catch {
       // Graceful fallback
     }
@@ -758,6 +778,7 @@ export default function Board() {
         })
       });
       queryClient.invalidateQueries({ queryKey: ['features', projectId] });
+      void recordVersionSnapshot(updatedTask.id, "Added acceptance criterion");
     } catch {
       // Graceful fallback
     }
@@ -800,6 +821,7 @@ export default function Board() {
       });
       queryClient.invalidateQueries({ queryKey: ['features', projectId] });
       toast.success('Criterion removed');
+      void recordVersionSnapshot(updatedTask.id, "Deleted acceptance criterion");
     } catch {
       // Graceful fallback
     }
@@ -838,6 +860,7 @@ export default function Board() {
       });
       queryClient.invalidateQueries({ queryKey: ['features', projectId] });
       toast.success('Applied Standard DoD Preset');
+      void recordVersionSnapshot(updatedTask.id, "Applied DoD preset");
     } catch {
       // Graceful fallback
     }
@@ -905,6 +928,7 @@ export default function Board() {
       });
       queryClient.invalidateQueries({ queryKey: ['features', projectId] });
       toast.success(`Updated ${String(field)}`);
+      void recordVersionSnapshot(updatedTask.id, `Updated ${String(field)}`);
     } catch {
       toast.error(`Failed to update ${String(field)}`);
     }
@@ -1877,6 +1901,31 @@ export default function Board() {
                     </Button>
                   </div>
                 </div>
+
+                {/* End-to-End Traceability, Version History & Threaded Comments */}
+                {currentProject?.id && (
+                  <TaskTraceabilityTabs
+                    projectId={currentProject.id}
+                    taskId={selectedTask.id}
+                    onTaskRestored={(restoredTask) => {
+                      setTasks((prev) =>
+                        prev.map((t) => (t.id === restoredTask.id ? { ...t, ...restoredTask } : t))
+                      );
+                      if (ydocRef.current) {
+                        const doc = ydocRef.current;
+                        const yTasks = doc.getArray<Task>("tasks");
+                        const taskArray = yTasks.toJSON() as Task[];
+                        const idx = taskArray.findIndex((t) => t.id === restoredTask.id);
+                        if (idx !== -1) {
+                          doc.transact(() => {
+                            yTasks.delete(idx, 1);
+                            yTasks.insert(idx, [{ ...taskArray[idx], ...restoredTask }]);
+                          });
+                        }
+                      }
+                    }}
+                  />
+                )}
 
                 {/* Footer */}
                 <DialogFooter className="pt-2">

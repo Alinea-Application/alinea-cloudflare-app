@@ -12,6 +12,7 @@ import { Onboarding } from './pages/Onboarding';
 import { NotFound } from './pages/NotFound';
 import Team from './pages/Team';
 import InviteAccept from './pages/InviteAccept';
+import Roadmap from './pages/Roadmap';
 import { authClient } from './lib/auth-client';
 import { AppShell } from './components/layout/AppShell';
 import { useProjectStore } from './store/projectStore';
@@ -101,6 +102,7 @@ function App() {
         <Route path="features" element={<Features />} />
         <Route path="board" element={<Board />} />
         <Route path="triage" element={<Triage />} />
+        <Route path="roadmap" element={<Roadmap />} />
         <Route path="settings" element={<Settings />} />
         <Route path="settings/profile" element={<Profile />} />
         <Route path="profile" element={<Navigate to="settings/profile" replace />} />

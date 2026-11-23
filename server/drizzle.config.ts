@@ -1,11 +1,7 @@
-import type { Config } from 'drizzle-kit';
+import { defineConfig } from 'drizzle-kit';
 
-export default {
+export default defineConfig({
   schema: './src/db/schema.ts',
   out: './drizzle',
-  driver: 'd1',
-  dbCredentials: {
-    wranglerConfigPath: 'wrangler.toml',
-    dbName: 'alinea_db', // Placeholder, we will configure this in wrangler.toml
-  },
-} satisfies Config;
+  dialect: 'sqlite',
+});

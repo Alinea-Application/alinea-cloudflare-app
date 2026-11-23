@@ -1,9 +1,11 @@
 import { Hono } from "hono";
 import { getAuth } from "../auth";
 import { drizzle } from "drizzle-orm/d1";
-import { projectMembers, projectInvites, user, projects } from "../db/schema";
+import { projectMembers, projectInvites, user, projects, workTeams, workTeamMembers, taskUserAssignees, taskTeamAssignees, tasks } from "../db/schema";
 import { eq, and } from "drizzle-orm";
+import * as v from "valibot";
 import { sendWorkspaceInviteEmail } from "../lib/email";
+import { createWorkTeamSchema, addWorkTeamMemberSchema, updateTaskAssigneesSchema } from "../schemas/team";
 
 export const teamRouter = new Hono<{ Bindings: { DB: D1Database } }>();
 
@@ -468,4 +470,386 @@ teamRouter.put("/:projectId/member/:userId", async (c) => {
     .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, targetUserId)));
     
   return c.json({ success: true });
+});
+
+// --- Work Teams (Squads) & Multi-Assignment (RF18, RF37) ---
+
+// 1. GET /:projectId/groups - List all work teams and their members
+teamRouter.get("/:projectId/groups", async (c) => {
+  const db = drizzle(c.env.DB);
+  const projectId = c.req.param("projectId");
+  const currentUser = c.get("user");
+
+  if (!currentUser) return c.json({ error: "Unauthorized" }, 401);
+
+  const member = await db.select().from(projectMembers)
+    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, currentUser.id)))
+    .get();
+
+  if (!member) {
+    const project = await db.select().from(projects).where(eq(projects.id, projectId)).get();
+    if (!project) return c.json({ error: "Project not found" }, 404);
+    return c.json({ error: "Unauthorized" }, 403);
+  }
+
+  const teams = await db.select().from(workTeams)
+    .where(eq(workTeams.projectId, projectId));
+
+  const allTeamMembers = await db.select({
+    id: workTeamMembers.id,
+    teamId: workTeamMembers.teamId,
+    userId: workTeamMembers.userId,
+    name: user.name,
+    email: user.email,
+    image: user.image,
+    createdAt: workTeamMembers.createdAt,
+  })
+    .from(workTeamMembers)
+    .innerJoin(user, eq(workTeamMembers.userId, user.id))
+    .where(eq(workTeamMembers.projectId, projectId));
+
+  const groups = teams.map((team) => ({
+    ...team,
+    members: allTeamMembers.filter((m) => m.teamId === team.id),
+  }));
+
+  return c.json({ groups });
+});
+
+// 2. POST /:projectId/groups - Create a work team with optional initial members
+teamRouter.post("/:projectId/groups", async (c) => {
+  const db = drizzle(c.env.DB);
+  const projectId = c.req.param("projectId");
+  const currentUser = c.get("user");
+
+  if (!currentUser) return c.json({ error: "Unauthorized" }, 401);
+
+  const member = await db.select().from(projectMembers)
+    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, currentUser.id)))
+    .get();
+
+  if (!member) {
+    const project = await db.select().from(projects).where(eq(projects.id, projectId)).get();
+    if (!project) return c.json({ error: "Project not found" }, 404);
+    return c.json({ error: "Unauthorized" }, 403);
+  }
+
+  const body = await c.req.json();
+  const parsed = v.safeParse(createWorkTeamSchema, body);
+  if (!parsed.success) {
+    return c.json({ error: parsed.issues[0]?.message || "Invalid payload" }, 400);
+  }
+
+  const { name, description = "", color = "text-primary bg-primary-container border-primary/30", memberIds = [] } = parsed.output;
+
+  const teamId = crypto.randomUUID();
+  const newTeam = {
+    id: teamId,
+    projectId,
+    name,
+    description: description || "",
+    color: color || "text-primary bg-primary-container border-primary/30",
+  };
+
+  await db.insert(workTeams).values(newTeam);
+
+  const uniqueMemberIds = Array.from(new Set(memberIds || []));
+  for (const uid of uniqueMemberIds) {
+    await db.insert(workTeamMembers).values({
+      id: crypto.randomUUID(),
+      projectId,
+      teamId,
+      userId: uid,
+    });
+  }
+
+  const members = uniqueMemberIds.length > 0
+    ? await db.select({
+        id: workTeamMembers.id,
+        teamId: workTeamMembers.teamId,
+        userId: workTeamMembers.userId,
+        name: user.name,
+        email: user.email,
+        image: user.image,
+        createdAt: workTeamMembers.createdAt,
+      })
+        .from(workTeamMembers)
+        .innerJoin(user, eq(workTeamMembers.userId, user.id))
+        .where(and(eq(workTeamMembers.projectId, projectId), eq(workTeamMembers.teamId, teamId)))
+    : [];
+
+  const createdGroup = {
+    ...newTeam,
+    members,
+  };
+
+  return c.json({ ...createdGroup, group: createdGroup }, 201);
+});
+
+// 3. DELETE /:projectId/groups/:teamId - Delete a work team
+teamRouter.delete("/:projectId/groups/:teamId", async (c) => {
+  const db = drizzle(c.env.DB);
+  const projectId = c.req.param("projectId");
+  const teamId = c.req.param("teamId");
+  const currentUser = c.get("user");
+
+  if (!currentUser) return c.json({ error: "Unauthorized" }, 401);
+
+  const member = await db.select().from(projectMembers)
+    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, currentUser.id)))
+    .get();
+
+  if (!member) return c.json({ error: "Unauthorized" }, 403);
+
+  // Clean up references
+  await db.delete(workTeamMembers)
+    .where(and(eq(workTeamMembers.teamId, teamId), eq(workTeamMembers.projectId, projectId)));
+  await db.delete(taskTeamAssignees)
+    .where(and(eq(taskTeamAssignees.teamId, teamId), eq(taskTeamAssignees.projectId, projectId)));
+  await db.delete(workTeams)
+    .where(and(eq(workTeams.id, teamId), eq(workTeams.projectId, projectId)));
+
+  return c.json({ success: true });
+});
+
+// 4. POST /:projectId/groups/:teamId/members - Add member to work team
+teamRouter.post("/:projectId/groups/:teamId/members", async (c) => {
+  const db = drizzle(c.env.DB);
+  const projectId = c.req.param("projectId");
+  const teamId = c.req.param("teamId");
+  const currentUser = c.get("user");
+
+  if (!currentUser) return c.json({ error: "Unauthorized" }, 401);
+
+  const member = await db.select().from(projectMembers)
+    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, currentUser.id)))
+    .get();
+
+  if (!member) return c.json({ error: "Unauthorized" }, 403);
+
+  const body = await c.req.json();
+  const parsed = v.safeParse(addWorkTeamMemberSchema, body);
+  if (!parsed.success) {
+    return c.json({ error: parsed.issues[0]?.message || "Invalid payload" }, 400);
+  }
+
+  const { userId } = parsed.output;
+
+  // Check team exists in project
+  const team = await db.select().from(workTeams)
+    .where(and(eq(workTeams.id, teamId), eq(workTeams.projectId, projectId)))
+    .get();
+  if (!team) return c.json({ error: "Work team not found" }, 404);
+
+  // Check if already in workTeamMembers
+  const existing = await db.select().from(workTeamMembers)
+    .where(and(
+      eq(workTeamMembers.teamId, teamId),
+      eq(workTeamMembers.userId, userId),
+      eq(workTeamMembers.projectId, projectId)
+    ))
+    .get();
+
+  if (!existing) {
+    await db.insert(workTeamMembers).values({
+      id: crypto.randomUUID(),
+      projectId,
+      teamId,
+      userId,
+    });
+  }
+
+  return c.json({ success: true });
+});
+
+// DELETE /:projectId/groups/:teamId/members/:userId - Remove member from work team
+teamRouter.delete("/:projectId/groups/:teamId/members/:userId", async (c) => {
+  const db = drizzle(c.env.DB);
+  const projectId = c.req.param("projectId");
+  const teamId = c.req.param("teamId");
+  const userId = c.req.param("userId");
+  const currentUser = c.get("user");
+
+  if (!currentUser) return c.json({ error: "Unauthorized" }, 401);
+
+  const member = await db.select().from(projectMembers)
+    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, currentUser.id)))
+    .get();
+
+  if (!member) return c.json({ error: "Unauthorized" }, 403);
+
+  await db.delete(workTeamMembers)
+    .where(and(
+      eq(workTeamMembers.teamId, teamId),
+      eq(workTeamMembers.userId, userId),
+      eq(workTeamMembers.projectId, projectId)
+    ));
+
+  return c.json({ success: true });
+});
+
+// 5. GET /:projectId/tasks/:taskId/assignees - Fetch all assigned users and teams
+teamRouter.get("/:projectId/tasks/:taskId/assignees", async (c) => {
+  const db = drizzle(c.env.DB);
+  const projectId = c.req.param("projectId");
+  const taskId = c.req.param("taskId");
+  const currentUser = c.get("user");
+
+  if (!currentUser) return c.json({ error: "Unauthorized" }, 401);
+
+  const member = await db.select().from(projectMembers)
+    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, currentUser.id)))
+    .get();
+
+  if (!member) {
+    const project = await db.select().from(projects).where(eq(projects.id, projectId)).get();
+    if (!project) return c.json({ error: "Project not found" }, 404);
+    return c.json({ error: "Unauthorized" }, 403);
+  }
+
+  const users = await db.select({
+    id: taskUserAssignees.id,
+    userId: user.id,
+    name: user.name,
+    email: user.email,
+    image: user.image,
+    assignedAt: taskUserAssignees.assignedAt,
+  })
+    .from(taskUserAssignees)
+    .innerJoin(user, eq(taskUserAssignees.userId, user.id))
+    .where(and(eq(taskUserAssignees.projectId, projectId), eq(taskUserAssignees.taskId, taskId)));
+
+  // Fallback to legacy assigneeId if no multi-assignee rows exist yet
+  if (users.length === 0) {
+    const task = await db.select().from(tasks)
+      .where(and(eq(tasks.id, taskId), eq(tasks.projectId, projectId)))
+      .get();
+    if (task?.assigneeId) {
+      const legacyUser = await db.select({
+        id: user.id,
+        userId: user.id,
+        name: user.name,
+        email: user.email,
+        image: user.image,
+      }).from(user).where(eq(user.id, task.assigneeId)).get();
+      if (legacyUser) {
+        users.push({
+          id: `legacy-${legacyUser.id}`,
+          userId: legacyUser.userId,
+          name: legacyUser.name,
+          email: legacyUser.email,
+          image: legacyUser.image,
+          assignedAt: task.createdAt,
+        });
+      }
+    }
+  }
+
+  const teams = await db.select({
+    id: taskTeamAssignees.id,
+    teamId: workTeams.id,
+    name: workTeams.name,
+    description: workTeams.description,
+    color: workTeams.color,
+    assignedAt: taskTeamAssignees.assignedAt,
+  })
+    .from(taskTeamAssignees)
+    .innerJoin(workTeams, eq(taskTeamAssignees.teamId, workTeams.id))
+    .where(and(eq(taskTeamAssignees.projectId, projectId), eq(taskTeamAssignees.taskId, taskId)));
+
+  return c.json({ users, teams });
+});
+
+// 6. PUT /:projectId/tasks/:taskId/assignees - Update task multi-assignees
+teamRouter.put("/:projectId/tasks/:taskId/assignees", async (c) => {
+  const db = drizzle(c.env.DB);
+  const projectId = c.req.param("projectId");
+  const taskId = c.req.param("taskId");
+  const currentUser = c.get("user");
+
+  if (!currentUser) return c.json({ error: "Unauthorized" }, 401);
+
+  const member = await db.select().from(projectMembers)
+    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, currentUser.id)))
+    .get();
+
+  if (!member) return c.json({ error: "Unauthorized" }, 403);
+
+  const body = await c.req.json();
+  const parsed = v.safeParse(updateTaskAssigneesSchema, body);
+  if (!parsed.success) {
+    return c.json({ error: parsed.issues[0]?.message || "Invalid payload" }, 400);
+  }
+
+  const { userIds = [], teamIds = [] } = parsed.output;
+
+  // Verify task belongs to projectId
+  const task = await db.select().from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.projectId, projectId)))
+    .get();
+
+  if (!task) {
+    return c.json({ error: "Task not found" }, 404);
+  }
+
+  // Replace user assignees
+  await db.delete(taskUserAssignees)
+    .where(and(eq(taskUserAssignees.projectId, projectId), eq(taskUserAssignees.taskId, taskId)));
+
+  const uniqueUserIds = Array.from(new Set(userIds || []));
+  for (const uid of uniqueUserIds) {
+    await db.insert(taskUserAssignees).values({
+      id: crypto.randomUUID(),
+      projectId,
+      taskId,
+      userId: uid,
+    });
+  }
+
+  // Replace team assignees
+  await db.delete(taskTeamAssignees)
+    .where(and(eq(taskTeamAssignees.projectId, projectId), eq(taskTeamAssignees.taskId, taskId)));
+
+  const uniqueTeamIds = Array.from(new Set(teamIds || []));
+  for (const tid of uniqueTeamIds) {
+    await db.insert(taskTeamAssignees).values({
+      id: crypto.randomUUID(),
+      projectId,
+      taskId,
+      teamId: tid,
+    });
+  }
+
+  // Backward compatibility: update tasks.assigneeId
+  const primaryAssignee = uniqueUserIds.length > 0 ? uniqueUserIds[0] : null;
+  await db.update(tasks)
+    .set({ assigneeId: primaryAssignee, updatedAt: new Date() })
+    .where(and(eq(tasks.id, taskId), eq(tasks.projectId, projectId)));
+
+  // Query updated assignees
+  const users = await db.select({
+    id: taskUserAssignees.id,
+    userId: user.id,
+    name: user.name,
+    email: user.email,
+    image: user.image,
+    assignedAt: taskUserAssignees.assignedAt,
+  })
+    .from(taskUserAssignees)
+    .innerJoin(user, eq(taskUserAssignees.userId, user.id))
+    .where(and(eq(taskUserAssignees.projectId, projectId), eq(taskUserAssignees.taskId, taskId)));
+
+  const teams = await db.select({
+    id: taskTeamAssignees.id,
+    teamId: workTeams.id,
+    name: workTeams.name,
+    description: workTeams.description,
+    color: workTeams.color,
+    assignedAt: taskTeamAssignees.assignedAt,
+  })
+    .from(taskTeamAssignees)
+    .innerJoin(workTeams, eq(taskTeamAssignees.teamId, workTeams.id))
+    .where(and(eq(taskTeamAssignees.projectId, projectId), eq(taskTeamAssignees.taskId, taskId)));
+
+  return c.json({ success: true, users, teams });
 });

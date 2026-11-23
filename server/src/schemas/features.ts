@@ -37,6 +37,12 @@ export const createFeatureSchema = v.object({
   acceptanceCriteria: v.optional(v.string()),
   tags: v.optional(v.union([v.string(), v.array(v.string())])),
   assigneeId: v.optional(v.nullable(v.string())),
+  productId: v.optional(v.nullable(v.string())),
+  releaseId: v.optional(v.nullable(v.string())),
+  milestoneId: v.optional(v.nullable(v.string())),
+  sprintId: v.optional(v.nullable(v.string())),
+  aiPriorityReason: v.optional(v.nullable(v.string())),
+  changeSummary: v.optional(v.string()),
 });
 
 export type CreateFeatureInput = v.Output<typeof createFeatureSchema>;
@@ -55,9 +61,23 @@ export const updateTriageSchema = v.object({
   category: v.optional(v.picklist(FEATURE_CATEGORIES)),
   tags: v.optional(v.union([v.string(), v.array(v.string())])),
   assigneeId: v.optional(v.nullable(v.string())),
+  productId: v.optional(v.nullable(v.string())),
+  releaseId: v.optional(v.nullable(v.string())),
+  milestoneId: v.optional(v.nullable(v.string())),
+  sprintId: v.optional(v.nullable(v.string())),
+  aiPriorityReason: v.optional(v.nullable(v.string())),
+  changeSummary: v.optional(v.string()),
 });
 
 export type UpdateTriageInput = v.Output<typeof updateTriageSchema>;
+
+// Schema for priority suggestion (RF14, RNF30, RNF31, RNF32)
+export const suggestPrioritySchema = v.object({
+  projectId: v.optional(v.string()),
+  simulateOffline: v.optional(v.boolean()),
+});
+
+export type SuggestPriorityInput = v.Output<typeof suggestPrioritySchema>;
 
 // Schema for story generation options
 export const generateStorySchema = v.object({

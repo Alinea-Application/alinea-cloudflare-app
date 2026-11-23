@@ -9,6 +9,7 @@ import {
   updateTriageSchema,
   searchFeaturesSchema,
   generateStorySchema,
+  suggestPrioritySchema,
 } from "../schemas/features";
 
 export const featuresRouter = new Hono<{ Bindings: { DB: D1Database; AI?: any } }>();
@@ -311,6 +312,10 @@ featuresRouter.get("/", async (c) => {
       order: schema.tasks.order,
       requesterId: schema.tasks.requesterId,
       assigneeId: schema.tasks.assigneeId,
+      productId: schema.tasks.productId,
+      releaseId: schema.tasks.releaseId,
+      milestoneId: schema.tasks.milestoneId,
+      aiPriorityReason: schema.tasks.aiPriorityReason,
       requesterName: schema.user.name,
       requesterEmail: schema.user.email,
       createdAt: schema.tasks.createdAt,
@@ -373,6 +378,12 @@ featuresRouter.post("/", async (c) => {
     acceptanceCriteria: inputAcceptanceCriteria,
     tags,
     assigneeId: inputAssigneeId,
+    productId: inputProductId,
+    releaseId: inputReleaseId,
+    milestoneId: inputMilestoneId,
+    sprintId: inputSprintId,
+    aiPriorityReason: inputAiPriorityReason,
+    changeSummary: inputChangeSummary,
   } = parseResult.output;
 
   // Format tags as comma-separated string if passed as array
@@ -439,6 +450,10 @@ featuresRouter.post("/", async (c) => {
     id: newId,
     projectId,
     columnId,
+    sprintId: inputSprintId ?? null,
+    productId: inputProductId ?? null,
+    releaseId: inputReleaseId ?? null,
+    milestoneId: inputMilestoneId ?? null,
     title,
     description: description || "",
     taskType: inputTaskType || "feature",
@@ -452,6 +467,7 @@ featuresRouter.post("/", async (c) => {
     tags: formattedTags,
     requesterId: user.id,
     assigneeId: inputAssigneeId ?? null,
+    aiPriorityReason: inputAiPriorityReason ?? null,
     votes: 1, // Self upvote
     order: 0,
     updatedAt: new Date(),
@@ -485,6 +501,10 @@ featuresRouter.post("/", async (c) => {
       order: schema.tasks.order,
       requesterId: schema.tasks.requesterId,
       assigneeId: schema.tasks.assigneeId,
+      productId: schema.tasks.productId,
+      releaseId: schema.tasks.releaseId,
+      milestoneId: schema.tasks.milestoneId,
+      aiPriorityReason: schema.tasks.aiPriorityReason,
       requesterName: schema.user.name,
       requesterEmail: schema.user.email,
       createdAt: schema.tasks.createdAt,
@@ -494,6 +514,18 @@ featuresRouter.post("/", async (c) => {
     .leftJoin(schema.user, eq(schema.tasks.requesterId, schema.user.id))
     .where(and(eq(schema.tasks.id, newId), eq(schema.tasks.projectId, projectId)))
     .get();
+
+  // Insert initial version snapshot (versionNumber: 1, RF03, RNF27)
+  await db.insert(schema.taskVersions).values({
+    id: crypto.randomUUID(),
+    projectId,
+    taskId: newId,
+    versionNumber: 1,
+    changedBy: user.id,
+    changeSummary: inputChangeSummary || "Initial feature request created",
+    snapshot: JSON.stringify(createdFeature),
+    createdAt: new Date(),
+  });
 
   return c.json(createdFeature, 201);
 });
@@ -619,14 +651,14 @@ ACCEPTANCE CRITERIA:
 
       let aiRes: any = null;
       try {
-        aiRes = await aiEnv.run("@cf/meta/llama-3.1-8b-instruct-fp8", {
+        aiRes = await aiEnv.run("@cf/meta/llama-3.1-8b-instruct-fast", {
           messages: [
             { role: "system", content: "You are a technical Product Manager writing crisp agile stories. Never include internal technical buzzwords." },
             { role: "user", content: prompt },
           ],
         });
-      } catch (fp8Err) {
-        console.warn("[/api/features/generate-story] llama-3.1-8b-instruct-fp8 failed, trying llama-3.2-3b-instruct:", fp8Err);
+      } catch (fastErr) {
+        console.warn("[/api/features/generate-story] llama-3.1-8b-instruct-fast failed, trying llama-3.2-3b-instruct:", fastErr);
         aiRes = await aiEnv.run("@cf/meta/llama-3.2-3b-instruct", {
           messages: [
             { role: "system", content: "You are a technical Product Manager writing crisp agile stories. Never include internal technical buzzwords." },
@@ -635,7 +667,7 @@ ACCEPTANCE CRITERIA:
         });
       }
 
-      const responseText = aiRes?.response || "";
+      const responseText = typeof aiRes?.response === "string" ? aiRes.response : "";
       if (responseText.includes("USER STORY:") && responseText.includes("ACCEPTANCE CRITERIA:")) {
         const parts = responseText.split("ACCEPTANCE CRITERIA:");
         generatedStory = parts[0].replace("USER STORY:", "").trim();
@@ -767,6 +799,7 @@ featuresRouter.patch("/:id", async (c) => {
   const db = drizzle(c.env.DB, { schema });
   const featureId = c.req.param("id");
   const rawBody = await c.req.json();
+  const user = c.get("user");
 
   const parseResult = safeParse(updateTriageSchema, rawBody);
   if (!parseResult.success) {
@@ -805,6 +838,11 @@ featuresRouter.patch("/:id", async (c) => {
   if (body.assigneeId !== undefined) {
     updateData.assigneeId = body.assigneeId;
   }
+  if (body.productId !== undefined) updateData.productId = body.productId;
+  if (body.releaseId !== undefined) updateData.releaseId = body.releaseId;
+  if (body.milestoneId !== undefined) updateData.milestoneId = body.milestoneId;
+  if (body.sprintId !== undefined) updateData.sprintId = body.sprintId;
+  if (body.aiPriorityReason !== undefined) updateData.aiPriorityReason = body.aiPriorityReason;
 
   await db
     .update(schema.tasks)
@@ -837,6 +875,10 @@ featuresRouter.patch("/:id", async (c) => {
       order: schema.tasks.order,
       requesterId: schema.tasks.requesterId,
       assigneeId: schema.tasks.assigneeId,
+      productId: schema.tasks.productId,
+      releaseId: schema.tasks.releaseId,
+      milestoneId: schema.tasks.milestoneId,
+      aiPriorityReason: schema.tasks.aiPriorityReason,
       requesterName: schema.user.name,
       requesterEmail: schema.user.email,
       createdAt: schema.tasks.createdAt,
@@ -852,5 +894,248 @@ featuresRouter.patch("/:id", async (c) => {
     )
     .get();
 
+  // Automatically insert a new immutable snapshot row into schema.taskVersions (RF03, RNF27)
+  const latestVersion = await db
+    .select({ versionNumber: schema.taskVersions.versionNumber })
+    .from(schema.taskVersions)
+    .where(
+      and(
+        eq(schema.taskVersions.taskId, featureId),
+        eq(schema.taskVersions.projectId, existingFeature.projectId)
+      )
+    )
+    .orderBy(desc(schema.taskVersions.versionNumber))
+    .limit(1)
+    .get();
+
+  const nextVersion = (latestVersion?.versionNumber ?? 0) + 1;
+
+  await db.insert(schema.taskVersions).values({
+    id: crypto.randomUUID(),
+    projectId: existingFeature.projectId,
+    taskId: featureId,
+    versionNumber: nextVersion,
+    changedBy: user?.id ?? null,
+    changeSummary: body.changeSummary || "Updated feature specification",
+    snapshot: JSON.stringify(updated),
+    createdAt: new Date(),
+  });
+
   return c.json(updated);
+});
+
+// POST /api/features/:id/suggest-priority : AI Priority Suggestion with Graceful Fallback (RF14, RNF30, RNF31, RNF32)
+featuresRouter.post("/:id/suggest-priority", async (c) => {
+  const db = drizzle(c.env.DB, { schema });
+  const featureId = c.req.param("id");
+
+  let body: any = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    // optional body
+  }
+
+  const parseResult = safeParse(suggestPrioritySchema, body);
+  const simulateOffline = parseResult.success ? parseResult.output.simulateOffline : false;
+  const reqProjectId =
+    parseResult.success && parseResult.output.projectId
+      ? parseResult.output.projectId
+      : c.req.query("projectId");
+
+  // Fetch the task and verify scoping (404 if not found)
+  const conditions = [eq(schema.tasks.id, featureId)];
+  if (reqProjectId) {
+    conditions.push(eq(schema.tasks.projectId, reqProjectId));
+  }
+
+  const task = await db
+    .select()
+    .from(schema.tasks)
+    .where(and(...conditions))
+    .get();
+
+  if (!task) {
+    return c.json({ error: "Feature not found" }, 404);
+  }
+
+  // Deterministic, transparent heuristic recommendation (RNF32 Graceful Fallback)
+  const computeHeuristicFallback = () => {
+    const text = `${task.title} ${task.description || ""}`.toLowerCase();
+    const votes = task.votes || 0;
+    const category = task.category || "UI/UX";
+
+    let score = 0;
+    let impact = 3;
+    let effort = 3;
+
+    // Votes factor
+    if (votes >= 20) {
+      score += 4;
+      impact = Math.min(5, impact + 2);
+    } else if (votes >= 10) {
+      score += 3;
+      impact = Math.min(5, impact + 1);
+    } else if (votes >= 5) {
+      score += 2;
+    } else if (votes <= 1) {
+      score -= 1;
+    }
+
+    // Category factor
+    if (category === "Security") {
+      score += 4;
+      impact = 5;
+      effort = 3;
+    } else if (category === "Performance") {
+      score += 3;
+      impact = Math.max(impact, 4);
+      effort = 3;
+    } else if (category === "Integration") {
+      score += 2;
+      impact = Math.max(impact, 3);
+      effort = 4;
+    } else if (category === "Mobile") {
+      score += 1;
+      effort = 3;
+    }
+
+    // Keyword checks
+    const criticalKeywords = ["security", "cve", "vulnerability", "data loss", "exploit", "outage", "broken", "crash", "compliance", "gdpr", "urgent", "blocker"];
+    const highKeywords = ["slow", "latency", "revenue", "billing", "payment", "scale", "auth", "login"];
+    const quickKeywords = ["quick", "typo", "button", "color", "text", "label", "icon", "style"];
+    const heavyKeywords = ["architecture", "migration", "refactor", "database", "infrastructure", "pipeline"];
+
+    if (criticalKeywords.some((kw) => text.includes(kw))) {
+      score += 4;
+      impact = 5;
+    }
+    if (highKeywords.some((kw) => text.includes(kw))) {
+      score += 2;
+      impact = Math.max(impact, 4);
+    }
+    if (quickKeywords.some((kw) => text.includes(kw))) {
+      effort = Math.max(1, effort - 1);
+    }
+    if (heavyKeywords.some((kw) => text.includes(kw))) {
+      effort = Math.min(5, effort + 1);
+    }
+
+    let suggestedPriority: "Critical" | "High" | "Medium" | "Low" = "Medium";
+    if (score >= 6 || impact >= 5) {
+      suggestedPriority = "Critical";
+    } else if (score >= 3 || impact >= 4) {
+      suggestedPriority = "High";
+    } else if (score <= -1 && votes <= 1) {
+      suggestedPriority = "Low";
+    } else {
+      suggestedPriority = "Medium";
+    }
+
+    return {
+      suggestedPriority,
+      suggestedImpact: Math.max(1, Math.min(5, impact)),
+      suggestedEffort: Math.max(1, Math.min(5, effort)),
+      rationale: "AI Heuristic Fallback: Evaluated community demand (votes) and category criticality while cloud LLM is offline.",
+      isAiGenerated: true,
+      source: "heuristic-fallback" as const,
+      requiresHumanConfirmation: true as const,
+    };
+  };
+
+  // If simulateOffline is true, immediately return heuristic fallback (RNF32 test hook)
+  if (simulateOffline) {
+    return c.json(computeHeuristicFallback());
+  }
+
+  // Attempt Cloudflare Workers AI
+  const aiEnv = (c.env as any).AI;
+  if (aiEnv && typeof aiEnv.run === "function") {
+    try {
+      const prompt = `You are an expert agile Product Management AI.
+Evaluate this feature request and recommend prioritization:
+Title: ${task.title}
+Description: ${task.description || "N/A"}
+Category: ${task.category || "UI/UX"}
+Community Votes: ${task.votes}
+
+Respond with ONLY a JSON object in this exact schema:
+{
+  "suggestedPriority": "Critical" | "High" | "Medium" | "Low",
+  "suggestedImpact": <number 1-5>,
+  "suggestedEffort": <number 1-5>,
+  "rationale": "<1-2 sentence rationale>"
+}`;
+
+      let aiRes: any = null;
+      try {
+        aiRes = await aiEnv.run("@cf/meta/llama-3.1-8b-instruct-fast", {
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are an agile Product Management AI assistant. You only output valid JSON with keys suggestedPriority, suggestedImpact, suggestedEffort, and rationale.",
+            },
+            { role: "user", content: prompt },
+          ],
+        });
+      } catch (fastErr) {
+        console.warn(
+          "[/api/features/suggest-priority] llama-3.1-8b-instruct-fast failed, trying llama-3.2-3b-instruct:",
+          fastErr
+        );
+        aiRes = await aiEnv.run("@cf/meta/llama-3.2-3b-instruct", {
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are an agile Product Management AI assistant. You only output valid JSON with keys suggestedPriority, suggestedImpact, suggestedEffort, and rationale.",
+            },
+            { role: "user", content: prompt },
+          ],
+        });
+      }
+
+      let parsed: any = null;
+      if (aiRes?.response && typeof aiRes.response === "object") {
+        parsed = aiRes.response;
+      } else {
+        const responseText = typeof aiRes?.response === "string" ? aiRes.response : "";
+        const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          parsed = JSON.parse(jsonMatch[0]);
+        }
+      }
+      if (parsed) {
+        const validPriorities = ["Critical", "High", "Medium", "Low"];
+        const suggestedPriority = validPriorities.includes(parsed.suggestedPriority)
+          ? parsed.suggestedPriority
+          : "Medium";
+        const suggestedImpact = Math.max(1, Math.min(5, Math.round(Number(parsed.suggestedImpact)) || 3));
+        const suggestedEffort = Math.max(1, Math.min(5, Math.round(Number(parsed.suggestedEffort)) || 3));
+        const rationale =
+          typeof parsed.rationale === "string" && parsed.rationale.trim().length > 0
+            ? parsed.rationale.trim()
+            : `AI prioritized as ${suggestedPriority} based on community votes and product impact.`;
+
+        return c.json({
+          suggestedPriority,
+          suggestedImpact,
+          suggestedEffort,
+          rationale,
+          isAiGenerated: true,
+          source: "workers-ai",
+          requiresHumanConfirmation: true,
+        });
+      }
+    } catch (aiErr) {
+      console.warn(
+        "[/api/features/suggest-priority] Workers AI call failed, falling back to heuristic:",
+        aiErr
+      );
+    }
+  }
+
+  // Graceful heuristic fallback if AI is offline, unavailable or threw error (RNF32)
+  return c.json(computeHeuristicFallback());
 });

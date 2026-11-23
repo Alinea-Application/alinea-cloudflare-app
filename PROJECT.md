@@ -1,91 +1,85 @@
-# Project: Alinea End-to-End Personas & AI Quota Platform
+# Project: Alinea Confluence RF & RNF Compliance Platform
 
 ## Architecture
 - **Frontend**: React 19 + Vite + TypeScript + Tailwind CSS v4 + Shadcn/Radix UI (`@/components/ui/*`).
 - **Edge & Real-Time**: Hono on Cloudflare Workers + `partyserver` / `y-partyserver` (Yjs CRDTs over Durable Objects).
-- **Database & Validation**: Cloudflare D1 + Drizzle ORM (`server/src/db/schema.ts`) + `valibot` for payload validation (no Zod).
-- **Styling**: Cyber Slate WCAG 2.2 AAA semantic tokens (`bg-surface-canvas`, `bg-surface`, `text-foreground`, `text-primary`). No hardcoded colors; no `max-w-*` on main page containers.
-- **AI Engine**: Cloudflare Workers AI (`@cf/meta/llama-3-8b-instruct`) with D1 caching and zero-waste tier-based quota metering.
+- **Database & Validation**: Cloudflare D1 + Drizzle ORM (`server/src/db/schema.ts`) + `valibot` for payload validation (never Zod).
+- **Styling**: Cyber Slate WCAG 2.2 AAA semantic tokens (`bg-surface-canvas`, `bg-surface`, `text-foreground`, `text-secondary-foreground`, `text-muted-foreground`). Zero raw HTML `<button>`, `<input>`, or `<select>`. No `max-w-*` on main page containers.
+- **AI Engine**: Cloudflare Workers AI with fallback heuristics for transparent AI Priority Suggestion (`RF14`, `RNF30`, `RNF31`, `RNF32`).
 
 ## Code Layout & File Ownership Matrix
-- **Wave 0 (Foundation)**:
-  - `server/src/db/schema.ts`
-  - `server/src/index.ts`
-  - `client/src/App.tsx`
-  - `server/package.json`
-  - `server/tsconfig.json`
-- **Wave 1 - Stream 1 (Team & Invites)**:
-  - `server/src/lib/email.ts`
-  - `server/src/routes/team.ts`
-  - `client/src/pages/InviteAccept.tsx`
-  - `client/src/pages/Team.tsx`
-- **Wave 1 - Stream 2 (Paid Status & AI Quotas)**:
-  - `server/src/routes/settings.ts`
-  - `client/src/pages/Settings.tsx`
-- **Wave 1 - Stream 3 (Feedback & Sofia AI)**:
-  - `server/src/schemas/features.ts`
-  - `server/src/routes/features.ts`
-  - `client/src/components/features/FeatureRequestModal.tsx`
-  - `client/src/components/features/FeatureCard.tsx`
-  - `client/src/pages/Features.tsx`
-  - `client/src/pages/Triage.tsx`
-- **Wave 1 - Stream 4 (Sprints & Kanban Traceability)**:
-  - `server/src/routes/sprints.ts`
-  - `client/src/pages/Board.tsx`
-- **Wave 1 - Stream 5 (Analytics & Design Cleanup)**:
-  - `server/src/routes/analytics.ts`
-  - `client/src/pages/Dashboard.tsx`
-  - `client/src/pages/Profile.tsx`
-  - `client/src/pages/Login.tsx`
+
+| Agent / Track | Milestone | Exclusive Backend Files | Exclusive Frontend Files |
+| :--- | :--- | :--- | :--- |
+| **Foundation Lead** | **M0 (Wave 0)** | `server/src/db/schema.ts`, `server/src/index.ts`, `server/drizzle/*` | `client/src/App.tsx`, `client/src/components/layout/AppShell.tsx` |
+| **Track A Worker** | **M1-A (Wave 1)** | `server/src/routes/team.ts`, `server/src/schemas/team.ts` | `client/src/pages/Team.tsx`, `client/src/components/board/TaskAssigneesPicker.tsx` |
+| **Track B Worker** | **M1-B (Wave 1)** | `server/src/routes/roadmap.ts`, `server/src/routes/sprints.ts`, `server/src/schemas/roadmap.ts` | `client/src/pages/Roadmap.tsx` |
+| **Track C Worker** | **M1-C (Wave 1)** | `server/src/routes/traceability.ts`, `server/src/schemas/traceability.ts` | `client/src/components/board/TaskTraceabilityTabs.tsx`, `client/src/pages/Board.tsx` |
+| **Track D Worker** | **M1-D (Wave 1)** | `server/src/routes/features.ts`, `server/src/schemas/features.ts` | `client/src/pages/Triage.tsx`, `client/src/pages/Features.tsx` |
+| **Wave 2 Worker** | **M2 (Wave 2)** | `server/src/routes/seed.ts`, `server/scripts/seed-faker.ts` | `e2e/rnf_compliance.spec.ts`, `e2e/persona_scenarios.spec.ts` |
 
 ## Feature Inventory
 | # | Feature | Description | Milestone | Source |
 |---|---------|-------------|-----------|--------|
-| 1 | Schema additions & local D1 migration | `token` and `expiresAt` on `projectInvites`; `workspaceAiUsage` table; `tasks` columns (`category`, `priority`, `impact`, `effort`, `userStory`, `tags`, `updatedAt`). Run `db:generate` and local migration apply. | M0 | ORIGINAL_REQUEST § Wave 0 |
-| 2 | Server TypeScript configuration | Create `server/tsconfig.json` and add `"check": "tsc --noEmit"` in `server/package.json`. | M0 | ORIGINAL_REQUEST § Wave 0 |
-| 3 | Analytics route mount & Invite client route | Mount placeholder `/api/analytics` in `server/src/index.ts`, register `/invite/:token` in `client/src/App.tsx`. | M0 | ORIGINAL_REQUEST § Wave 0 |
-| 4 | Team & Invites Flow | Email utility with fallback, UUID token generation with 7-day expiry, token verification and accept endpoints, `InviteAccept.tsx` preview, copy link in `Team.tsx`. | M1-Stream1 | ORIGINAL_REQUEST § Stream 1 |
-| 5 | Workspace Plan & AI Quotas | `GET /api/settings/workspace` and `PATCH /api/settings/workspace` for tier switching and daily usage/limit; UI card with tier badges and usage meter in `Settings.tsx`. | M1-Stream2 | ORIGINAL_REQUEST § Stream 2 |
-| 6 | 0-Neuron Lexical Duplicate Check & Feature Tagging | Category select (`UI/UX`, `Integration`, `Reporting`, `Security`, `Performance`, `Mobile`), tags, SQLite `LIKE` search in `GET /api/features/search`, live search in `FeatureRequestModal.tsx`. | M1-Stream3 | ORIGINAL_REQUEST § Stream 3 |
-| 7 | Sofia AI Story Generation & Triage Flow | Valibot schemas, metered `POST /api/features/:id/generate-story` (free=5, pro=50, enterprise=250/day) with D1 cache & rule engine fallback, Impact/Effort/Priority controls in `Triage.tsx`, tiered vote weighting. | M1-Stream3 | ORIGINAL_REQUEST § Stream 3 |
-| 8 | Sprint Scoping & Kanban Traceability Modal | Strict `projectId` scoping on sprints, `Board.tsx` task detail modal with formatted User Story, interactive Acceptance Criteria checklist, badges, and origin requester link. | M1-Stream4 | ORIGINAL_REQUEST § Stream 4 |
-| 9 | Analytics Metrics & Design Token Cleanup | `GET /api/analytics/metrics` (US-27 to US-32), live KPI summary/category/status/delivery cards in `Dashboard.tsx`, remove hardcoded colors and `max-w-*` in `Dashboard.tsx`, `Profile.tsx`, `Login.tsx`. | M1-Stream5 | ORIGINAL_REQUEST § Stream 5 |
-| 10| Full Verification & Acceptance | Client build, server check, oxlint, playwright tests, wrangler deploy dry-run, end-to-end persona verification. | M2-Final | ORIGINAL_REQUEST § Acceptance |
+| 1 | Wave 0 Schema & Route Foundation | Add `workTeams`, `workTeamMembers`, `taskUserAssignees`, `taskTeamAssignees`, `products`, `productReleases`, `milestones`, `taskDependencies`, `taskVersions`, `taskComments`. Drop `assigneeId`, add `productId`, `releaseId`, `milestoneId`, `aiPriorityReason` to `tasks`. Apply local D1 migration. Mount routes in `server/src/index.ts`. Register `/:slug/roadmap` in `App.tsx` and `AppShell.tsx`. | M0 | ORIGINAL_REQUEST § Wave 0 |
+| 2 | Work Teams & Multi-Assignees | Create/manage named Work Teams (squads) with workspace members. Assign feature/task to single person, multiple people, work team, multiple work teams, or both simultaneously via `task_user_assignees` and `task_team_assignees`. | M1-A | ORIGINAL_REQUEST § R1 (RF18, RF37) |
+| 3 | Multi-Product Releases & Milestones | Support multiple Products per workspace, each with versioned Product Releases (`v1.0.0`, etc.) and Milestones. Associate features to specific product versions. | M1-B | ORIGINAL_REQUEST § R2 (RF23, RF24) |
+| 4 | Chronological Roadmap & Live Progress | Visualize chronological product roadmap timeline with live completion progress bars across sprints, releases, and milestones. | M1-B | ORIGINAL_REQUEST § R2 (RF21, RF26) |
+| 5 | Sprint Backlog Planning | Assign/unassign features from Product Backlog into Sprint Backlogs on the Roadmap page. | M1-B | ORIGINAL_REQUEST § R2 (RF16) |
+| 6 | Feature Dependencies (Blocks / Blocked By) | Define, visualize, and validate `blocks` / `blocked_by` dependencies between features with cycle detection. | M1-B | ORIGINAL_REQUEST § R2 (RF25) |
+| 7 | Feature Version History & Restoration | Immutable version history snapshots (`task_versions`) on feature create/update. Inspect version diffs and restore previous revisions in UI. | M1-C | ORIGINAL_REQUEST § R3 (RF03, RNF10, RNF27) |
+| 8 | End-to-End Traceability Matrix | Unified view linking Requester -> Feature Request -> AI User Story & Acceptance Criteria -> Product Release -> Sprint -> Assignees -> Dependencies. | M1-C | ORIGINAL_REQUEST § R3 (RF32, RNF26) |
+| 9 | Threaded Comments & @Mentions | Feature comments with nested replies (`parentId` hierarchy) and `@user` mention parsing/highlighting. | M1-C | ORIGINAL_REQUEST § R3 (RF33, RF34, RF35) |
+| 10| AI Priority Suggestion with Human Review | `POST /api/features/:id/suggest-priority` recommending Priority, Impact, Effort, and rationale. Clear AI badge (`RNF30`), explicit human confirmation before persisting (`RNF31`), and graceful offline fallback (`RNF32`). | M1-D | ORIGINAL_REQUEST § R4 (RF14, RNF30-32) |
+| 11| Realistic @faker-js/faker Data Seeder | Deterministic seed endpoint (`/api/seed/realistic`) and script populating multi-user, multi-team, multi-product, releases, milestones, dependencies, and high-volume features in D1 SQLite. | M2 | ORIGINAL_REQUEST § R5 (RNF01-05) |
+| 12| Categorized Playwright E2E Suite | Playwright E2E suite (`e2e/rnf_compliance.spec.ts`) categorized by Desempenho (RNF01-05), Segurança (RNF06-11), Usabilidade/Acessibilidade (RNF12-15), IA (RNF30-32), and Integridade/Rastreabilidade (RNF26-29 + RFs). | M2 | ORIGINAL_REQUEST § R5 |
+| 13| Full Build, Typecheck, Lint & E2E Acceptance | `npm run build --workspace client`, `npm run check --workspace server`, `npx oxlint`, and passing Playwright suites (`persona_scenarios.spec.ts`, `rnf_compliance.spec.ts`). Zero raw HTML buttons/inputs/selects. | M3 | ORIGINAL_REQUEST § Acceptance Criteria |
 
 ## Milestones
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
-| M0 | Wave 0: Shared Foundation Setup | `schema.ts`, `server/tsconfig.json`, `package.json`, `index.ts`, `App.tsx`, migrations | none | DONE |
-| M1-A | Wave 1 - Stream 1 (Team & Invites) | `email.ts`, `routes/team.ts`, `InviteAccept.tsx`, `Team.tsx` | M0 | DONE |
-| M1-B | Wave 1 - Stream 2 (Paid Status & AI Quotas) | `routes/settings.ts`, `Settings.tsx` | M0 | DONE |
-| M1-C | Wave 1 - Stream 3 (Feedback & Sofia AI) | `schemas/features.ts`, `routes/features.ts`, `FeatureRequestModal.tsx`, `FeatureCard.tsx`, `Features.tsx`, `Triage.tsx` | M0 | DONE |
-| M1-D | Wave 1 - Stream 4 (Sprints & Kanban) | `routes/sprints.ts`, `Board.tsx` | M0 | DONE |
-| M1-E | Wave 1 - Stream 5 (Analytics & Cleanup) | `routes/analytics.ts`, `Dashboard.tsx`, `Profile.tsx`, `Login.tsx` | M0 | DONE |
-| M2 | Wave 2: Final Verification | Automated build, lint, typecheck, playwright, wrangler dry-run | M1-A, M1-B, M1-C, M1-D, M1-E | DONE |
+| M0 | Wave 0: Foundation Schema & Route Spine | `schema.ts`, local D1 migrations, `index.ts`, `App.tsx`, `AppShell.tsx`, `playwright.config.ts` | none | DONE |
+| M1-A | Wave 1: Track A (Work Teams & Multi-Assignees) | `schemas/team.ts`, `routes/team.ts`, `Team.tsx`, `TaskAssigneesPicker.tsx` | M0 | DONE |
+| M1-B | Wave 1: Track B (Roadmap, Releases, Dependencies) | `schemas/roadmap.ts`, `routes/roadmap.ts`, `routes/sprints.ts`, `Roadmap.tsx` | M0 | DONE |
+| M1-C | Wave 1: Track C (Versions, Traceability, Comments) | `schemas/traceability.ts`, `routes/traceability.ts`, `TaskTraceabilityTabs.tsx`, `Board.tsx` | M0 | DONE |
+| M1-D | Wave 1: Track D (AI Priority Suggester & Triage) | `schemas/features.ts`, `routes/features.ts`, `Triage.tsx`, `Features.tsx` | M0 | DONE |
+| M2 | Wave 2: Seeder & Categorized E2E Suite | `routes/seed.ts`, `scripts/seed-faker.ts`, `e2e/rnf_compliance.spec.ts` | M1-A, M1-B, M1-C, M1-D | DONE |
+| M3 | Final Verification & Audit Gate | Client build, server typecheck, oxlint, full Playwright E2E pass, Forensic Audit | M2 | DONE |
 
 ## Interface Contracts
 ### D1 Database Schema Additions
-- `projectInvites`:
-  - `token`: `text("token").default('')`
-  - `expiresAt`: `integer("expires_at")`
-- `workspaceAiUsage`:
-  - `id`: `text("id").primaryKey()`
-  - `projectId`: `text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" })`
-  - `date`: `text("date").notNull()` (format: `YYYY-MM-DD`)
-  - `count`: `integer("count").notNull().default(0)`
-- `tasks`:
-  - `category`: `text("category").default('UI/UX')`
-  - `priority`: `text("priority").default('Medium')`
-  - `impact`: `integer("impact").default(3)`
-  - `effort`: `integer("effort").default(3)`
-  - `userStory`: `text("user_story")`
-  - `tags`: `text("tags")`
-  - `updatedAt`: `integer("updated_at")`
+- `workTeams`: `id`, `projectId` (FK projects, cascade), `name`, `description`, `color`, `createdAt`
+- `workTeamMembers`: `id`, `projectId`, `teamId` (FK workTeams, cascade), `userId` (FK user, cascade), `createdAt`
+- `taskUserAssignees`: `id`, `projectId`, `taskId` (FK tasks, cascade), `userId` (FK user, cascade), `assignedAt`
+- `taskTeamAssignees`: `id`, `projectId`, `taskId` (FK tasks, cascade), `teamId` (FK workTeams, cascade), `assignedAt`
+- `products`: `id`, `projectId`, `name`, `key`, `description`, `createdAt`
+- `productReleases`: `id`, `projectId`, `productId` (FK products, cascade), `version`, `name`, `status`, `releaseDate`, `notes`, `createdAt`
+- `milestones`: `id`, `projectId`, `productId` (FK products, set null), `title`, `description`, `targetDate`, `status`, `createdAt`
+- `taskDependencies`: `id`, `projectId`, `taskId` (FK tasks, cascade), `dependsOnTaskId` (FK tasks, cascade), `dependencyType`, `createdAt`
+- `taskVersions`: `id`, `projectId`, `taskId` (FK tasks, cascade), `versionNumber`, `changedBy` (FK user, set null), `changeSummary`, `snapshot`, `createdAt`
+- `taskComments`: `id`, `projectId`, `taskId` (FK tasks, cascade), `userId` (FK user, cascade), `parentId` (self-ref), `content`, `mentions`, `createdAt`, `updatedAt`
+- `tasks` column additions: `productId`, `releaseId`, `milestoneId`, `aiPriorityReason`
 
-### Routing & Endpoints
-- `/invite/:token` in `client/src/App.tsx` -> renders `InviteAccept.tsx`
-- `/api/analytics` mounted in `server/src/index.ts` -> routes handled in `server/src/routes/analytics.ts`
-- `/api/settings/workspace` -> GET (tier & AI usage), PATCH (update tier)
-- `/api/features/search` -> GET (lexical LIKE query against tasks)
-- `/api/features/:id/generate-story` -> POST (Workers AI with D1 cache & quota)
-- `/api/analytics/metrics` -> GET (feature counts, approval ratios, lead/cycle time, workload, roadmap %)
+### API Endpoints
+- Team:
+  - `GET /api/projects/team/:projectId/groups`
+  - `POST /api/projects/team/:projectId/groups`
+  - `DELETE /api/projects/team/:projectId/groups/:teamId`
+  - `POST /api/projects/team/:projectId/groups/:teamId/members`
+  - `PUT /api/projects/team/:projectId/tasks/:taskId/assignees`
+- Roadmap:
+  - `GET /api/roadmap?projectId=...`
+  - `POST /api/roadmap/products` & `DELETE /api/roadmap/products/:id`
+  - `POST /api/roadmap/releases` & `PATCH /api/roadmap/releases/:id`
+  - `POST /api/roadmap/milestones` & `PATCH /api/roadmap/milestones/:id`
+  - `POST /api/roadmap/dependencies` & `DELETE /api/roadmap/dependencies/:id`
+  - `POST /api/roadmap/sprint-backlog`
+- Traceability:
+  - `GET /api/traceability/:taskId?projectId=...`
+  - `POST /api/traceability/:taskId/versions`
+  - `POST /api/traceability/:taskId/comments`
+  - `DELETE /api/traceability/:taskId/comments/:commentId`
+- AI Priority Suggestion:
+  - `POST /api/features/:id/suggest-priority`
+- Realistic Seeder:
+  - `POST /api/seed/realistic`

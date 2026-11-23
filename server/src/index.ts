@@ -44,6 +44,9 @@ import { teamRouter } from "./routes/team";
 import { boardsRouter } from "./routes/boards";
 import { analyticsRouter } from "./routes/analytics";
 import { billingRouter } from "./routes/billing";
+import { roadmapRouter } from "./routes/roadmap";
+import { traceabilityRouter } from "./routes/traceability";
+import { seedRouter } from "./routes/seed";
 
 app.route("/api/features", featuresRouter);
 app.route("/api/sprints", sprintsRouter);
@@ -54,6 +57,19 @@ app.route("/api/projects/team", teamRouter);
 app.route("/api/projects/boards", boardsRouter);
 app.route("/api/projects", projectsRouter);
 app.route("/api/analytics", analyticsRouter);
+app.route("/api/roadmap", roadmapRouter);
+app.route("/api/traceability", traceabilityRouter);
+app.route("/api/seed", seedRouter);
+
+app.onError((err, c) => {
+  console.error("[Hono Edge Error]:", err);
+  return c.json({ error: err.message || "Internal Server Error" }, 500);
+});
+
+app.notFound((c) => {
+  return c.json({ error: "Endpoint not found" }, 404);
+});
+
 
 import { routePartykitRequest } from "partyserver";
 import { YjsDocument } from "y-partyserver";
