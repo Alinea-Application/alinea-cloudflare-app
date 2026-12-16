@@ -360,3 +360,43 @@ export type TaskComment = typeof taskComments.$inferSelect;
 export type NewTaskComment = typeof taskComments.$inferInsert;
 export type Task = typeof tasks.$inferSelect;
 export type NewTask = typeof tasks.$inferInsert;
+
+// External development artifacts linked to a requirement (US-22).
+export const taskImplementationLinks = sqliteTable('task_implementation_links', {
+  id: text('id').primaryKey(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  taskId: text('task_id').notNull().references(() => tasks.id, { onDelete: 'cascade' }),
+  system: text('system').notNull(),
+  identifier: text('identifier').notNull(),
+  title: text('title').notNull(),
+  url: text('url').notNull(),
+  status: text('status'),
+  createdAt: integer('created_at', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`),
+}, (table) => [
+  index('task_impl_links_project_task_idx').on(table.projectId, table.taskId),
+  uniqueIndex('task_impl_links_unique_url_idx').on(table.projectId, table.taskId, table.url),
+]);
+
+// US-25: opt-in feature subscriptions and private in-app notifications.
+export const taskFollowers = sqliteTable('task_followers', {
+  id: text('id').primaryKey(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  taskId: text('task_id').notNull().references(() => tasks.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+}, (table) => [
+  uniqueIndex('task_followers_unique_idx').on(table.projectId, table.taskId, table.userId),
+  index('task_followers_user_idx').on(table.projectId, table.userId),
+]);
+
+export const featureNotifications = sqliteTable('feature_notifications', {
+  id: text('id').primaryKey(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  taskId: text('task_id').notNull().references(() => tasks.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  message: text('message').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(strftime('%s', 'now'))`),
+  readAt: integer('read_at', { mode: 'timestamp' }),
+}, (table) => [
+  index('feature_notifications_inbox_idx').on(table.projectId, table.userId, table.readAt, table.createdAt),
+]);
