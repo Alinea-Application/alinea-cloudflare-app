@@ -6,7 +6,6 @@ import {
   Users, 
   KanbanSquare,
   Search,
-  Bell,
   Inbox,
   Map
 } from 'lucide-react';
@@ -26,6 +25,7 @@ import { toast } from 'sonner';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { DesktopSidebar } from './DesktopSidebar';
 import { MobileNavigation } from './MobileNavigation';
+import { NotificationInbox } from '../notifications/NotificationInbox';
 
 declare const __APP_VERSION__: string;
 
@@ -226,10 +226,7 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" className="relative text-secondary-foreground rounded-full hover:bg-surface-highest">
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-destructive border border-surface-canvas"></span>
-            </Button>
+            <NotificationInbox key={matchedProject.id + ":" + userId} projectId={matchedProject.id} slug={matchedProject.slug} userId={userId} />
           </div>
         </header>
 
