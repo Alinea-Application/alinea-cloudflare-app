@@ -7,6 +7,7 @@ import { safeParse } from "valibot";
 import {
   createVersionSnapshotSchema,
   createCommentSchema,
+  createImplementationLinkSchema,
 } from "../schemas/traceability";
 
 export const traceabilityRouter = new Hono<{ Bindings: { DB: D1Database } }>();
@@ -539,3 +540,56 @@ traceabilityRouter.delete("/:taskId/comments/:commentId", async (c) => {
   return c.json({ success: true });
 });
 
+
+// All external-reference routes use this project membership and task check.
+async function canAccessImplementationLinks(db: ReturnType<typeof drizzle>, projectId: string, taskId: string, userId: string) {
+  const [member] = await db.select({ id: schema.projectMembers.id }).from(schema.projectMembers)
+    .where(and(eq(schema.projectMembers.projectId, projectId), eq(schema.projectMembers.userId, userId)));
+  if (!member) return false;
+  const [task] = await db.select({ id: schema.tasks.id }).from(schema.tasks)
+    .where(and(eq(schema.tasks.projectId, projectId), eq(schema.tasks.id, taskId)));
+  return Boolean(task);
+}
+
+traceabilityRouter.get("/:taskId/implementation-links", async (c) => {
+  const taskId = c.req.param("taskId");
+  const projectId = c.req.query("projectId");
+  if (!projectId) return c.json({ error: "projectId is required" }, 400);
+  const db = drizzle(c.env.DB);
+  const user = c.get("user") as { id: string };
+  if (!await canAccessImplementationLinks(db, projectId, taskId, user.id)) return c.json({ error: "Task not found" }, 404);
+  const links = await db.select().from(schema.taskImplementationLinks)
+    .where(and(eq(schema.taskImplementationLinks.projectId, projectId), eq(schema.taskImplementationLinks.taskId, taskId)))
+    .orderBy(desc(schema.taskImplementationLinks.createdAt));
+  return c.json({ links });
+});
+
+traceabilityRouter.post("/:taskId/implementation-links", async (c) => {
+  const taskId = c.req.param("taskId");
+  const parsed = safeParse(createImplementationLinkSchema, await c.req.json().catch(() => ({})));
+  if (!parsed.success) return c.json({ error: "Invalid implementation reference", issues: parsed.issues }, 400);
+  const { projectId, system, identifier, title, url, status } = parsed.output;
+  const db = drizzle(c.env.DB);
+  const user = c.get("user") as { id: string };
+  if (!await canAccessImplementationLinks(db, projectId, taskId, user.id)) return c.json({ error: "Task not found" }, 404);
+  const [link] = await db.insert(schema.taskImplementationLinks).values({
+    id: crypto.randomUUID(), projectId, taskId, system: system.trim(), identifier: identifier.trim(),
+    title: title.trim(), url: new URL(url).href, status: status?.trim() || null,
+  }).onConflictDoNothing().returning();
+  if (!link) return c.json({ error: "This URL is already linked to the task" }, 409);
+  return c.json({ link }, 201);
+});
+
+traceabilityRouter.delete("/:taskId/implementation-links/:linkId", async (c) => {
+  const { taskId, linkId } = c.req.param();
+  const projectId = c.req.query("projectId");
+  if (!projectId) return c.json({ error: "projectId is required" }, 400);
+  const db = drizzle(c.env.DB);
+  const user = c.get("user") as { id: string };
+  if (!await canAccessImplementationLinks(db, projectId, taskId, user.id)) return c.json({ error: "Task not found" }, 404);
+  const [removed] = await db.delete(schema.taskImplementationLinks)
+    .where(and(eq(schema.taskImplementationLinks.projectId, projectId), eq(schema.taskImplementationLinks.taskId, taskId), eq(schema.taskImplementationLinks.id, linkId)))
+    .returning({ id: schema.taskImplementationLinks.id });
+  if (!removed) return c.json({ error: "Reference not found" }, 404);
+  return c.json({ success: true });
+});
