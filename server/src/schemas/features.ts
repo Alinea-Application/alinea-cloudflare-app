@@ -20,14 +20,21 @@ export const FEATURE_PRIORITIES = [
 
 export type FeaturePriority = (typeof FEATURE_PRIORITIES)[number];
 
+// Canonical lifecycle values plus legacy aliases still consumed by the UI and existing tests.
+export const FEATURE_STATUSES = [
+  "Under Review", "Planned", "In Progress", "In Review", "Released",
+  "triage", "Trending", "Backlog", "planned", "unprocessed", "To Do",
+  "todo", "in_progress", "in_review", "done", "Done",
+] as const;
+
 // Schema for feature request creation
-export const createFeatureSchema = v.object({
+const createFeatureBase = v.object({
   id: v.optional(v.string()),
-  title: v.string([v.minLength(1, "Title is required")]),
+  title: v.string([v.custom((value: string) => value.trim().length > 0, "Title is required")]),
   description: v.optional(v.string()),
   projectId: v.string([v.minLength(1, "projectId is required")]),
   columnId: v.optional(v.string()),
-  status: v.optional(v.string()),
+  status: v.optional(v.picklist(FEATURE_STATUSES)),
   taskType: v.optional(v.string()),
   category: v.optional(v.picklist(FEATURE_CATEGORIES), "UI/UX"),
   priority: v.optional(v.picklist(FEATURE_PRIORITIES)),
@@ -45,11 +52,18 @@ export const createFeatureSchema = v.object({
   changeSummary: v.optional(v.string()),
 });
 
+export const createFeatureSchema = v.object(createFeatureBase.entries, [
+  // Feedback requests need meaningful context. Explicit Kanban drafts keep quick-add compatibility.
+  v.custom<v.Output<typeof createFeatureBase>>((input) =>
+    Boolean(input.description?.trim()) || Boolean(input.columnId?.trim() && input.status),
+    "Description is required for a feature request"),
+]);
+
 export type CreateFeatureInput = v.Output<typeof createFeatureSchema>;
 
 // Schema for triage update
 export const updateTriageSchema = v.object({
-  status: v.optional(v.string()),
+  status: v.optional(v.picklist(FEATURE_STATUSES)),
   columnId: v.optional(v.string()),
   priority: v.optional(v.picklist(FEATURE_PRIORITIES)),
   impact: v.optional(v.number([v.minValue(1), v.maxValue(5)])),
