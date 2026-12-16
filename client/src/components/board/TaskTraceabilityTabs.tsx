@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ImplementationLinks } from "./ImplementationLinks";
 import { TaskAssigneesPicker } from "./TaskAssigneesPicker";
 import { toast } from "sonner";
 
@@ -447,6 +448,7 @@ export function TaskTraceabilityTabs({
 
         {/* 1. END-TO-END TRACEABILITY MATRIX (RF32, RNF26) */}
         <TabsContent value="traceability" className="space-y-4 pt-3">
+          <ImplementationLinks key={projectId + ":" + taskId} projectId={projectId} taskId={taskId} />
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <GitMerge className="w-4 h-4 text-primary" />

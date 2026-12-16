@@ -46,6 +46,7 @@ import { analyticsRouter } from "./routes/analytics";
 import { billingRouter } from "./routes/billing";
 import { roadmapRouter } from "./routes/roadmap";
 import { traceabilityRouter } from "./routes/traceability";
+import { notificationsRouter } from "./routes/notifications";
 import { seedRouter } from "./routes/seed";
 
 app.route("/api/features", featuresRouter);
@@ -60,6 +61,7 @@ app.route("/api/analytics", analyticsRouter);
 app.route("/api/roadmap", roadmapRouter);
 app.route("/api/traceability", traceabilityRouter);
 app.route("/api/seed", seedRouter);
+app.route("/api/notifications", notificationsRouter);
 
 app.onError((err, c) => {
   console.error("[Hono Edge Error]:", err);

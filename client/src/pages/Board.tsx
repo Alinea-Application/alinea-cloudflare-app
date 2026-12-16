@@ -145,7 +145,7 @@ function checkDoneGate(task: Task, targetColumnName: string): { allowed: boolean
   return { allowed: true };
 }
 
-function mapColumnToStatus(columnName: string): string {
+function mapColumnToStatus(columnName: string, fallback = 'Planned'): string {
   const colName = columnName.toLowerCase();
   if (colName.includes('under review')) return 'Under Review';
   if (colName.includes('in review') || colName.includes('review')) return 'In Review';
@@ -160,7 +160,7 @@ function mapColumnToStatus(columnName: string): string {
   ) {
     return 'Planned';
   }
-  return columnName;
+  return fallback;
 }
 
 function serializeCriteria(items: CriteriaItem[]): string {
@@ -563,7 +563,7 @@ export default function Board() {
           return;
         }
       }
-      const newStatus = targetCol ? mapColumnToStatus(targetCol.name) : task.status;
+      const newStatus = targetCol ? mapColumnToStatus(targetCol.name, task.status) : task.status;
 
       const updatedTask = { ...task, columnId: destination.droppableId, status: newStatus, archived: false };
 
@@ -944,7 +944,7 @@ export default function Board() {
         return;
       }
     }
-    const status = targetCol ? mapColumnToStatus(targetCol.name) : selectedTask.status;
+    const status = targetCol ? mapColumnToStatus(targetCol.name, selectedTask.status) : selectedTask.status;
     const updatedTask: Task = {
       ...selectedTask,
       columnId: newColumnId,
