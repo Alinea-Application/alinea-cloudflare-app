@@ -1,5 +1,8 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
+import { authClient } from '../lib/auth-client';
+import { notificationRequest } from '../components/notifications/api';
 import { FeatureCard } from '../components/features/FeatureCard';
 import { FeatureRequestModal } from '../components/features/FeatureRequestModal';
 import {
@@ -54,6 +57,10 @@ const CATEGORIES = [
 export default function Features() {
   const { currentProject } = useProjectStore();
   const projectId = currentProject?.id;
+  const { data: session } = authClient.useSession();
+  const userId = session?.user?.id;
+  const [params, setParams] = useSearchParams();
+  const focusedId = params.get("feature");
 
   const [activeTab, setActiveTab] = useState('Under Review');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -64,6 +71,18 @@ export default function Features() {
 
   const queryClient = useQueryClient();
   const apiUrl = import.meta.env.VITE_API_URL || '';
+  const followingKey = ["notification-following", projectId, userId];
+  const following = useQuery<{ following: string[] }>({
+    queryKey: followingKey,
+    queryFn: () => notificationRequest(projectId!, "/following"),
+    enabled: !!projectId && !!userId,
+  });
+  const followMutation = useMutation({
+    mutationFn: ({ id, follow }: { id: string; follow: boolean }) => notificationRequest(projectId!, "/following/" + encodeURIComponent(id), follow ? "PUT" : "DELETE"),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: followingKey }),
+    onError: (error) => toast.error(error.message),
+  });
+  const clearFocus = () => setParams((previous) => { const next = new URLSearchParams(previous); next.delete("feature"); return next; });
 
   // Close search overlay on click outside
   useEffect(() => {
@@ -295,6 +314,8 @@ export default function Features() {
     });
   }, [features, activeTab, selectedCategory, searchQuery]);
 
+  const visibleFeatures = focusedId ? features.filter(feature => feature.id === focusedId) : filteredFeatures;
+
   // Insert or chain filter token into search input
   const applyFilterToken = (token: string) => {
     setSearchQuery((prev) => {
@@ -492,10 +513,16 @@ export default function Features() {
         {/* Counter Info */}
         <div className="flex flex-wrap items-center justify-between pt-2 border-t border-border/50 text-[12px] gap-2">
           <p className="text-secondary-foreground uppercase tracking-wider font-semibold">
-            Showing {filteredFeatures.length} of {features.length} Community Requests
+            Showing {visibleFeatures.length} of {features.length} Community Requests
           </p>
         </div>
       </div>
+
+      {focusedId && <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-secondary-foreground">Feature opened from notifications</p>
+        <Button size="sm" variant="outline" onClick={clearFocus}>Show all features</Button>
+      </div>}
+      {following.isError && <p role="alert" className="text-xs text-destructive">Unable to load followed features.</p>}
 
       {/* Feature Cards List */}
       <div className="flex flex-col gap-3">
@@ -503,8 +530,8 @@ export default function Features() {
           <div className="flex justify-center p-12">
             <span className="text-secondary-foreground text-sm">Loading community requests...</span>
           </div>
-        ) : filteredFeatures.length > 0 ? (
-          filteredFeatures.map((feature) => (
+        ) : visibleFeatures.length > 0 ? (
+          visibleFeatures.map((feature) => (
             <div key={feature.id} className="relative group/feature-card">
               <FeatureCard
                 id={feature.id}
@@ -517,6 +544,12 @@ export default function Features() {
                 tags={feature.tags}
                 onVote={handleVote}
               />
+              <div className="flex justify-end mt-1">
+                <Button size="sm" variant="outline" disabled={!following.data || followMutation.isPending}
+                  onClick={() => followMutation.mutate({ id: feature.id, follow: !following.data?.following.includes(feature.id) })}>
+                  {following.data?.following.includes(feature.id) ? "Unfollow" : "Follow"}
+                </Button>
+              </div>
               {feature.aiPriorityReason && (
                 <div
                   data-testid="ai-prioritized-badge"
@@ -533,7 +566,7 @@ export default function Features() {
           <div className="flex flex-col items-center justify-center py-16 bg-surface border border-dashed border-border rounded-xl">
             <p className="text-foreground font-medium text-[15px]">No feature requests found</p>
             <p className="text-secondary-foreground text-[13px] mt-1">
-              {searchQuery || selectedCategory !== 'All'
+              {focusedId ? 'This feature is no longer available.' : searchQuery || selectedCategory !== 'All'
                 ? 'Try clearing your search or category filter.'
                 : `There are currently no requests in the "${activeTab}" state.`}
             </p>
